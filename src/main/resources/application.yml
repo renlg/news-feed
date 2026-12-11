@@ -1,12 +1,12 @@
 spring:
   datasource:
-    url: jdbc:h2:file:./data/newsfeed;DB_CLOSE_ON_EXIT=FALSE
+    url: jdbc:h2:file:./data/newsfeed;DB_CLOSE_ON_EXIT=FALSE;AUTO_SERVER=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password:
   h2:
     console:
-      enabled: true
+      enabled: false
       path: /h2-console
   mvc:
     hiddenmethod:
@@ -33,12 +33,11 @@ newsfeed:
 
 app:
   security:
-    username: admin
-    password: admin123
+    username: ${APP_SECURITY_USERNAME:admin}
+    password: ${APP_SECURITY_PASSWORD:admin123}
 
 ai:
   api:
     base-url: ${AI_API_BASE_URL:}
     key: ${AI_API_KEY:}
     model: ${AI_API_MODEL:}
-    embedding-model: ${AI_EMBEDDING_MODEL:}

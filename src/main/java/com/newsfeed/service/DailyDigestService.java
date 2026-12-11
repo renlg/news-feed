@@ -1,6 +1,8 @@
 package com.newsfeed.service;
 
 import com.newsfeed.config.AiConfig;
+import com.newsfeed.config.CanonicalTime;
+import com.newsfeed.config.HttpUrlSafety;
 import com.newsfeed.model.Article;
 import com.newsfeed.model.DailyDigest;
 import com.newsfeed.repository.ArticleRepository;
@@ -15,9 +17,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -36,6 +35,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 /**
@@ -52,6 +52,7 @@ public class DailyDigestService {
     private final DailyDigestRepository digestRepository;
     private final AiConfig aiConfig;
     private final ArticleDedupService articleDedupService;
+    private final HttpUrlSafety httpUrlSafety;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AtomicBoolean generating = new AtomicBoolean(false);
     private final ExecutorService asyncExecutor = Executors.newSingleThreadExecutor(
@@ -77,10 +78,11 @@ public class DailyDigestService {
     private static final int PROMPT_SUMMARY_LIMIT = 70;
 
     // 每天早上9点执行，生成前一天的摘要
-    @Scheduled(cron = "0 0 9 * * ?")
+    // @Scheduled(cron = "0 0 9 * * ?")
+    // 定时生成已迁移至 dataAnalyse 工作流「每日摘要生成」（2026-08-31）
     public void generateDailyDigest() {
         log.info("开始生成昨日新闻摘要...");
-        String yesterday = LocalDate.now().minusDays(1).format(DATE_FORMATTER);
+        String yesterday = CanonicalTime.today().minusDays(1).format(DATE_FORMATTER);
         if (!generating.compareAndSet(false, true)) {
             log.info("已有摘要生成任务在执行中，跳过");
             return;
@@ -106,11 +108,12 @@ public class DailyDigestService {
         }
     }
 
+    /* 手动触发已迁移至 dataAnalyse 工作流，保留代码但停用。
     // 手动触发生成（异步执行，页面立即返回）
     // 返回 true=任务已提交，false=已有任务在执行中
     public boolean forceGenerateDigestAsync() {
         log.info("手动触发异步生成昨日新闻摘要...");
-        String yesterday = LocalDate.now().minusDays(1).format(DATE_FORMATTER);
+        String yesterday = CanonicalTime.today().minusDays(1).format(DATE_FORMATTER);
         if (!generating.compareAndSet(false, true)) {
             log.info("已有摘要生成任务在执行中，跳过");
             return false;
@@ -138,6 +141,7 @@ public class DailyDigestService {
         }, asyncExecutor);
         return true;
     }
+    */
 
     public String getGenerationStatus() {
         return generationStatus.get();
@@ -155,7 +159,7 @@ public class DailyDigestService {
 
     private void doGenerate(String digestDate) {
         LocalDate targetDate = LocalDate.parse(digestDate, DATE_FORMATTER);
-        LocalDateTime until = LocalDateTime.of(targetDate.plusDays(1), LocalTime.of(9, 0));
+        LocalDateTime until = CanonicalTime.at(targetDate.plusDays(1), LocalTime.of(9, 0));
         LocalDateTime since = until.minusHours(24);
 
         // 查询各分类的高分文章（分数>5），按分数降序
@@ -251,6 +255,7 @@ public class DailyDigestService {
 
                     规则：
                     - summary不超过50字，概括核心事实
+                    - summary中凡涉及国外（非中国）人物姓名，必须在人名前标注其国籍，如「美国前总统特朗普」「法国总统马克龙」「俄罗斯总统普京」；不得只写姓名不带国籍
                     - ids填写每条对应的编号（候选列表前面的数字），同一事件的多篇报道合并为一条
                     - 按重要性降序排列
                     - 直接输出JSON对象，不要用```包裹，不要加任何前缀或后缀文字
@@ -274,24 +279,9 @@ public class DailyDigestService {
             userMsg.put("role", "user");
             userMsg.put("content", "候选新闻：\n" + articleList);
 
-            String jsonBody = objectMapper.writeValueAsString(requestBody);
-
-            HttpClient client = AiConfig.getSharedHttpClient();
-
-            String baseUrl = aiConfig.getBaseUrl().replaceAll("/+$", "");
-            if (baseUrl.endsWith("/v1")) {
-                baseUrl = baseUrl.substring(0, baseUrl.length() - 3);
-            }
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/v1/chat/completions"))
-                    .timeout(Duration.ofSeconds(120))
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + aiConfig.getKey())
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = AiChatClient.send(
+                    aiConfig, objectMapper, requestBody, Duration.ofSeconds(120),
+                    "Daily digest " + category);
 
             if (response.statusCode() == 200) {
                 String content = extractContent(response.body());
@@ -322,10 +312,14 @@ public class DailyDigestService {
         for (DigestItem item : items) {
             List<String> links = new ArrayList<>();
             Set<String> seenLinks = new LinkedHashSet<>();
+            Article metadataArticle = null;
             for (String idStr : item.links) {
                 Article article = resolveArticle(idStr, articles);
                 if (article != null && article.getLink() != null) {
                     seenLinks.add(article.getLink());
+                    if (metadataArticle == null || scoreOf(article) > scoreOf(metadataArticle)) {
+                        metadataArticle = article;
+                    }
                     List<String> additional = clusterLinks.get(article.getId());
                     if (additional != null) {
                         seenLinks.addAll(additional);
@@ -336,7 +330,9 @@ public class DailyDigestService {
             }
             links.addAll(seenLinks);
             if (!links.isEmpty()) {
-                result.add(new DigestItem(item.summary, links));
+                result.add(new DigestItem(item.summary, links,
+                        metadataArticle != null ? metadataArticle.getAiCategoryDisplayName() : null,
+                        metadataArticle != null ? metadataArticle.getImportanceScore() : null));
             }
         }
         return result;
@@ -377,7 +373,9 @@ public class DailyDigestService {
                     }
                     return new DigestItem(
                             a.getAiSummary() != null ? a.getAiSummary() : a.getTitle(),
-                            links);
+                            links,
+                            a.getAiCategoryDisplayName(),
+                            a.getImportanceScore());
                 })
                 .collect(Collectors.toList());
     }
@@ -416,7 +414,7 @@ public class DailyDigestService {
                         if (!idStr.isEmpty()) ids.add(idStr);
                     }
                 }
-                items.add(new DigestItem(summary, ids));
+                items.add(new DigestItem(summary, ids, null, null));
             }
         } catch (Exception e) {
             log.warn("AI筛选响应解析失败: {}, content前300字符: {}",
@@ -442,7 +440,7 @@ public class DailyDigestService {
                 .rawDomesticArticles("")
                 .rawJapanArticles("")
                 .rawInternationalArticles("")
-                .generatedAt(LocalDateTime.now())
+                .generatedAt(CanonicalTime.now())
                 .build();
     }
 
@@ -460,16 +458,21 @@ public class DailyDigestService {
             }
             sb.append("  <li>\n");
             sb.append(String.format("    <span class=\"article-summary-text\">%s</span>", escapeHtml(summary)));
+            if (item.aiCategoryName != null && !item.aiCategoryName.isBlank()) {
+                sb.append(String.format(" <span class=\"badge bg-primary article-ai-badge\">AI分类 · %s</span>",
+                        escapeHtml(item.aiCategoryName)));
+            }
+            if (item.importanceScore != null) {
+                sb.append(String.format(" <span class=\"badge bg-warning text-dark article-ai-badge\">%d分</span>",
+                        item.importanceScore));
+            }
             if (!item.links.isEmpty()) {
-                if (item.links.size() == 1) {
-                    sb.append(String.format(" <a href=\"%s\" target=\"_blank\" class=\"article-source-link\">查看原文</a>",
-                            escapeHtml(item.links.get(0))));
-                } else {
-                    sb.append(String.format(" <a href=\"%s\" target=\"_blank\" class=\"article-source-link\">查看原文</a>",
-                            escapeHtml(item.links.get(0))));
-                    for (int i = 1; i < item.links.size(); i++) {
-                        sb.append(String.format(" <a href=\"%s\" target=\"_blank\" class=\"article-source-link\">[%d]</a>",
-                                escapeHtml(item.links.get(i)), i + 1));
+                for (int i = 0; i < item.links.size(); i++) {
+                    String safeLink = safeHttpUrl(item.links.get(i));
+                    if (safeLink != null) {
+                        String label = i == 0 ? "查看原文" : "[" + (i + 1) + "]";
+                        sb.append(String.format(" <a href=\"%s\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"article-source-link\">%s</a>",
+                                escapeHtml(safeLink), label));
                     }
                 }
             }
@@ -481,9 +484,17 @@ public class DailyDigestService {
 
     // ========== 工具方法 ==========
 
+    private String safeHttpUrl(String value) {
+        return httpUrlSafety.safeHttpUrl(value);
+    }
+
     private String truncateText(String text, int maxLen) {
         if (text == null || text.length() <= maxLen) return text != null ? text : "";
         return text.substring(0, maxLen) + "…";
+    }
+
+    private int scoreOf(Article article) {
+        return article.getImportanceScore() != null ? article.getImportanceScore() : Integer.MIN_VALUE;
     }
 
     private String getCategoryDisplayName(String category) {
@@ -651,7 +662,8 @@ public class DailyDigestService {
 
     // ========== 数据类 ==========
 
-    private record DigestItem(String summary, List<String> links) {}
+    private record DigestItem(String summary, List<String> links,
+                              String aiCategoryName, Integer importanceScore) {}
 
     // ========== 查询方法 ==========
 
@@ -660,10 +672,18 @@ public class DailyDigestService {
     }
 
     public List<DailyDigestRepository.DigestSummary> getAllDigestSummaries() {
-        return digestRepository.findAllByOrderByDigestDateDesc();
+        List<DailyDigestRepository.DigestSummary> summaries =
+                new ArrayList<>(digestRepository.findAllByOrderByDigestDateDesc());
+        Collections.reverse(summaries);
+        return summaries;
     }
 
     public Page<DailyDigestRepository.DigestSummary> getDigestSummariesPaged(int page, int size) {
-        return digestRepository.findAllByOrderByDigestDateDesc(PageRequest.of(page, size));
+        PageRequest pageRequest = PageRequest.of(page, size);
+        Page<DailyDigestRepository.DigestSummary> result =
+                digestRepository.findAllByOrderByDigestDateDesc(pageRequest);
+        List<DailyDigestRepository.DigestSummary> summaries = new ArrayList<>(result.getContent());
+        Collections.reverse(summaries);
+        return new PageImpl<>(summaries, pageRequest, result.getTotalElements());
     }
 }

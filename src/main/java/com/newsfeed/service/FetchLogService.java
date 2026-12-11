@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +49,7 @@ public class FetchLogService {
     }
 
     public List<DailyStat> getDailyStats(int days) {
-        LocalDateTime startDate = LocalDateTime.now().minusDays(days);
+        LocalDateTime startDate = LocalDate.now().minusDays(days - 1).atStartOfDay();
         List<Object[]> raw = fetchLogRepository.dailyStats(startDate);
 
         Map<LocalDate, DailyStat> statMap = new LinkedHashMap<>();
@@ -65,7 +66,9 @@ public class FetchLogService {
             statMap.put(date, new DailyStat(date.toString(), failures, successes));
         }
 
-        return new ArrayList<>(statMap.values());
+        List<DailyStat> stats = new ArrayList<>(statMap.values());
+        Collections.reverse(stats);
+        return stats;
     }
 
     public List<SourceRank> getFailureRanking(int days, int limit) {
