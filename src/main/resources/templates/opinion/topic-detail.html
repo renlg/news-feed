@@ -1,1 +1,136 @@
-<!doctype html><html lang="zh-CN" data-bs-theme="dark"><head><meta charset="UTF-8"><title>话题详情</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body><main class="container py-4"><h1>话题详情</h1></main></body></html>
+<!doctype html>
+<html lang="zh-CN" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>话题详情</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body{background:#12161d}
+.card{background:#1d2530;border:1px solid #2a3441}
+.table{--bs-table-bg:#1d2530;--bs-table-color:#e8edf3}
+.section-title{margin:1.5rem 0 .75rem;font-size:1rem;color:#9fb0c4}
+.meta-label{color:#8b9bb0;font-size:.85rem}
+.meta-value{font-size:1.05rem;font-weight:600}
+</style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark px-3">
+  <a class="navbar-brand" href="/opinion">舆情监控</a>
+  <div>
+    <a class="nav-link d-inline text-light" href="/opinion/topics">话题</a>
+    <a class="nav-link d-inline text-light" href="/opinion/alerts">预警</a>
+    <a class="nav-link d-inline text-light" href="/opinion/sources">源管理</a>
+    <a class="nav-link d-inline text-light" href="/opinion/keywords">关键词</a>
+    <a class="nav-link d-inline text-secondary" href="/feeds">新闻源</a>
+  </div>
+</nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+      <h1 class="mb-1" th:text="${topic.title}">话题标题</h1>
+      <div class="text-secondary">
+        状态 <span class="badge text-bg-success" th:text="${topic.status}">active</span>
+      </div>
+    </div>
+    <a class="btn btn-outline-light btn-sm" href="/opinion/topics">返回列表</a>
+  </div>
+
+  <div class="card p-3 mb-2">
+    <div class="row text-center g-3">
+      <div class="col-md-2">
+        <div class="meta-label">来源数</div>
+        <div class="meta-value" th:text="${topic.sourceCount}">0</div>
+      </div>
+      <div class="col-md-2">
+        <div class="meta-label">条目数</div>
+        <div class="meta-value" th:text="${topic.itemCount}">0</div>
+      </div>
+      <div class="col-md-2">
+        <div class="meta-label">峰值热度</div>
+        <div class="meta-value" th:text="${topic.peakHotValue}">0</div>
+      </div>
+      <div class="col-md-3">
+        <div class="meta-label">首次出现</div>
+        <div class="meta-value" th:text="${topic.firstSeenAt}">时间</div>
+      </div>
+      <div class="col-md-3">
+        <div class="meta-label">最后出现</div>
+        <div class="meta-value" th:text="${topic.lastSeenAt}">时间</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title">原始条目</div>
+  <div class="card p-3">
+    <table class="table table-hover mb-0">
+      <thead>
+      <tr>
+        <th>平台</th><th>来源</th><th>标题</th>
+        <th class="text-end">热度</th><th class="text-end">排名</th><th>采集时间</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="item : ${items}">
+        <td th:text="${item.platform}">平台</td>
+        <td th:text="${item.displayName}">来源</td>
+        <td>
+          <a class="link-info" th:if="${item.url != null}" th:href="${item.url}"
+             target="_blank" rel="noopener" th:text="${item.title}">标题</a>
+          <span th:if="${item.url == null}" th:text="${item.title}">标题</span>
+        </td>
+        <td class="text-end" th:text="${item.hotValue}">0</td>
+        <td class="text-end" th:text="${item.rank}">0</td>
+        <td th:text="${item.fetchedAt}">时间</td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(items)}">
+        <td colspan="6" class="text-secondary">暂无原始条目</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-title">指标快照（最近 50 条）</div>
+  <div class="card p-3">
+    <table class="table table-hover mb-0">
+      <thead>
+      <tr><th>指标</th><th class="text-end">值</th><th>采集时间</th></tr>
+      </thead>
+      <tbody>
+      <tr th:each="metric, iter : ${metrics}" th:if="${iter.index < 50}">
+        <td th:text="${metric.metric}">指标</td>
+        <td class="text-end" th:text="${metric.value}">0</td>
+        <td th:text="${metric.capturedAt}">时间</td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(metrics)}">
+        <td colspan="3" class="text-secondary">暂无指标数据</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-title">相关预警</div>
+  <div class="card p-3">
+    <table class="table table-hover mb-0">
+      <thead>
+      <tr><th>级别</th><th>标题</th><th>规则</th><th>状态</th><th>时间</th></tr>
+      </thead>
+      <tbody>
+      <tr th:each="alert : ${alerts}">
+        <td>
+          <span class="badge text-bg-danger" th:if="${alert.level == 'critical'}">严重</span>
+          <span class="badge text-bg-warning" th:unless="${alert.level == 'critical'}">警告</span>
+        </td>
+        <td th:text="${alert.title}">标题</td>
+        <td th:text="${alert.ruleCode}">规则</td>
+        <td th:text="${alert.status}">open</td>
+        <td th:text="${alert.createdAt}">时间</td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(alerts)}">
+        <td colspan="5" class="text-secondary">该话题暂无预警</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+</body>
+</html>

@@ -8,6 +8,22 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface OpRawItemRepository extends JpaRepository<OpRawItem, Long> {
+    interface TopicItemView {
+        String getPlatform();
+        String getDisplayName();
+        String getTitle();
+        String getUrl();
+        Long getHotValue();
+        Integer getRank();
+        LocalDateTime getFetchedAt();
+    }
+
+    @Query("select s.platform as platform, s.displayName as displayName, i.title as title, i.url as url, "
+            + "i.hotValue as hotValue, i.rank as rank, i.fetchedAt as fetchedAt "
+            + "from OpTopicItem ti join OpRawItem i on i.id = ti.id.rawItemId join OpSource s on s.id = i.sourceId "
+            + "where ti.id.topicId = :topicId order by i.fetchedAt desc")
+    List<TopicItemView> findTopicItems(Long topicId);
+
     boolean existsBySourceIdAndExternalIdAndFetchedAt(Long sourceId, String externalId, LocalDateTime fetchedAt);
     List<OpRawItem> findBySourceIdAndFetchedAtBetween(Long sourceId, LocalDateTime from, LocalDateTime to);
     @Modifying

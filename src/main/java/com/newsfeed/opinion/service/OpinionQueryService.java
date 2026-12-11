@@ -5,12 +5,43 @@ import com.newsfeed.opinion.repository.*;
 import java.util.*;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
+import java.time.*;
+import java.util.stream.Collectors;
 
 @Service
 public class OpinionQueryService {
-    public final OpTopicRepository topics; public final OpAlertRepository alerts; public final OpSourceRepository sources; public final OpKeywordRepository keywords; public final OpFetchBatchRepository batches;
-    public OpinionQueryService(OpTopicRepository topics, OpAlertRepository alerts, OpSourceRepository sources, OpKeywordRepository keywords, OpFetchBatchRepository batches) { this.topics=topics; this.alerts=alerts; this.sources=sources; this.keywords=keywords; this.batches=batches; }
-    public Map<String,Object> overview() { return Map.of("todayNew", batches.findAll().stream().filter(b -> b.finishedAt != null && b.finishedAt.toLocalDate().equals(java.time.LocalDate.now())).mapToInt(b -> b.newCount == null ? 0 : b.newCount).sum(), "todayHits", 0, "hotTopics", topics.findTop10ByStatusOrderByPeakHotValueDesc("active"), "openAlerts", alerts.findByStatusOrderByCreatedAtDesc("open").size(), "sourceCount", sources.count(), "keywordCount", keywords.count(), "recentAlerts", alerts.findByStatusOrderByCreatedAtDesc("open"), "lastBatches", batches.findAll()); }
+    private final OpTopicRepository topics; private final OpAlertRepository alerts; private final OpSourceRepository sources; private final OpKeywordRepository keywords; private final OpFetchBatchRepository batches;
+    private final OpHitRepository hits; private final OpMetricSnapshotRepository metrics; private final OpRawItemRepository rawItems;
+    public OpinionQueryService(OpTopicRepository topics, OpAlertRepository alerts, OpSourceRepository sources, OpKeywordRepository keywords,
+            OpFetchBatchRepository batches, OpHitRepository hits, OpMetricSnapshotRepository metrics, OpRawItemRepository rawItems) {
+        this.topics = topics; this.alerts = alerts; this.sources = sources; this.keywords = keywords; this.batches = batches;
+        this.hits = hits; this.metrics = metrics; this.rawItems = rawItems;
+    }
+    public Map<String,Object> overview() {
+        LocalDate today = LocalDate.now();
+        LocalDateTime start = today.atStartOfDay(), end = start.plusDays(1);
+        int todayNew = batches.findAll().stream().filter(b -> b.finishedAt != null && !b.finishedAt.isBefore(start) && b.finishedAt.isBefore(end))
+                .mapToInt(b -> b.newCount == null ? 0 : b.newCount).sum();
+        return Map.of("todayNew", todayNew, "todayHits", hits.countByHitAtBetween(start, end),
+                "hotTopics", topics.findTop10ByStatusOrderByPeakHotValueDesc("active"),
+                "openAlerts", alerts.countByStatus("open"), "sourceCount", sources.count(),
+                "recentAlerts", alerts.findTop10ByOrderByCreatedAtDesc(), "lastBatches", batches.findAll());
+    }
     public Page<OpTopic> topicPage(int page, int size) { return topics.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "lastSeenAt"))); }
-    public Map<String,Object> detail(Long id) { return Map.of("topic", topics.findById(id).orElseThrow(), "items", List.of(), "metrics", List.of(), "alerts", List.of()); }
+    public Map<String,Object> detail(Long id) {
+        return Map.of("topic", topics.findById(id).orElseThrow(), "items", rawItems.findTopicItems(id),
+                "metrics", metrics.findTop50ByTargetTypeAndTargetIdOrderByCapturedAtDesc("topic", id),
+                "alerts", alerts.findAll().stream().filter(a -> id.equals(a.topicId)).collect(Collectors.toList()));
+    }
+    public List<OpAlert> alertsForStatus(String status) { return "all".equals(status) ? alerts.findAll() : alerts.findByStatusOrderByCreatedAtDesc(status); }
+    public List<OpKeyword> allKeywords() { return keywords.findAll(); }
+    public record SourceRow(OpSource source, String statusText, String statusClass, OpFetchBatch lastBatch) {}
+    public List<SourceRow> sourcesWithBatches() {
+        return sources.findAll().stream().map(source -> {
+            OpFetchBatch batch = batches.findTopBySourceIdOrderByStartedAtDesc(source.id).orElse(null);
+            String status = batch == null ? "never fetched" : batch.status;
+            String css = "success".equals(status) ? "ok" : "failed".equals(status) ? "error" : "running".equals(status) ? "running" : "muted";
+            return new SourceRow(source, status, css, batch);
+        }).collect(Collectors.toList());
+    }
 }

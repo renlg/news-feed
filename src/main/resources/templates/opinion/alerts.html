@@ -1,1 +1,114 @@
-<!doctype html><html lang="zh-CN" data-bs-theme="dark"><head><meta charset="UTF-8"><title>预警列表</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body><main class="container py-4"><h1>预警列表</h1></main></body></html>
+<!doctype html>
+<html lang="zh-CN" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<title>预警</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body{background:#12161d}
+.card{background:#1d2530;border:1px solid #2a3441}
+.table{--bs-table-bg:#1d2530;--bs-table-color:#e8edf3}
+</style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark px-3">
+  <a class="navbar-brand" href="/opinion">舆情监控</a>
+  <div>
+    <a class="nav-link d-inline text-light" href="/opinion/topics">话题</a>
+    <a class="nav-link d-inline text-light" href="/opinion/alerts">预警</a>
+    <a class="nav-link d-inline text-light" href="/opinion/sources">源管理</a>
+    <a class="nav-link d-inline text-light" href="/opinion/keywords">关键词</a>
+    <a class="nav-link d-inline text-secondary" href="/feeds">新闻源</a>
+  </div>
+</nav>
+<main class="container py-4">
+  <h1 class="mb-3">预警</h1>
+
+  <div class="btn-group mb-3" role="group">
+    <a class="btn btn-sm"
+       th:classappend="${status == 'open'} ? 'btn-primary' : 'btn-outline-secondary'"
+       href="/opinion/alerts?status=open">未处理</a>
+    <a class="btn btn-sm"
+       th:classappend="${status == 'acked'} ? 'btn-primary' : 'btn-outline-secondary'"
+       href="/opinion/alerts?status=acked">已确认</a>
+    <a class="btn btn-sm"
+       th:classappend="${status == 'ignored'} ? 'btn-primary' : 'btn-outline-secondary'"
+       href="/opinion/alerts?status=ignored">已忽略</a>
+    <a class="btn btn-sm"
+       th:classappend="${status == 'all'} ? 'btn-primary' : 'btn-outline-secondary'"
+       href="/opinion/alerts?status=all">全部</a>
+  </div>
+
+  <div class="card p-3">
+    <table class="table table-hover mb-0">
+      <thead>
+      <tr>
+        <th>级别</th><th>标题</th><th>规则</th><th>详情</th>
+        <th>状态</th><th>时间</th><th class="text-end">操作</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="alert : ${alerts}">
+        <td>
+          <span class="badge text-bg-danger" th:if="${alert.level == 'critical'}">严重</span>
+          <span class="badge text-bg-warning" th:unless="${alert.level == 'critical'}">警告</span>
+        </td>
+        <td>
+          <a class="link-info" th:if="${alert.topicId != null}"
+             th:href="@{/opinion/topics/{id}(id=${alert.topicId})}" th:text="${alert.title}">标题</a>
+          <span th:if="${alert.topicId == null}" th:text="${alert.title}">标题</span>
+        </td>
+        <td th:text="${alert.ruleCode}">规则</td>
+        <td class="text-secondary" th:text="${alert.detail}">详情</td>
+        <td>
+          <span class="badge text-bg-warning" th:if="${alert.status == 'open'}">未处理</span>
+          <span class="badge text-bg-success" th:if="${alert.status == 'acked'}">已确认</span>
+          <span class="badge text-bg-secondary" th:if="${alert.status == 'ignored'}">已忽略</span>
+          <span class="badge text-bg-secondary" th:if="${alert.status == 'closed'}">已关闭</span>
+        </td>
+        <td th:text="${alert.createdAt}">时间</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-success"
+                  th:if="${alert.status == 'open'}"
+                  th:attr="data-alert-id=${alert.id},data-alert-action='ack'"
+                  onclick="alertAction(this)">确认</button>
+          <button class="btn btn-sm btn-outline-secondary"
+                  th:if="${alert.status == 'open'}"
+                  th:attr="data-alert-id=${alert.id},data-alert-action='ignore'"
+                  onclick="alertAction(this)">忽略</button>
+        </td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(alerts)}">
+        <td colspan="7" class="text-secondary">该状态下暂无预警</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+<script>
+function readXsrf() {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+function alertAction(button) {
+  const id = button.getAttribute('data-alert-id');
+  const action = button.getAttribute('data-alert-action');
+  button.disabled = true;
+  fetch('/api/opinion/alerts/' + id + '/' + action, {
+    method: 'POST',
+    headers: { 'X-XSRF-TOKEN': readXsrf() }
+  }).then(function (response) {
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status);
+    }
+    return response.text();
+  }).then(function () {
+    location.reload();
+  }).catch(function (error) {
+    button.disabled = false;
+    alert('操作失败：' + error.message);
+  });
+}
+</script>
+</body>
+</html>
