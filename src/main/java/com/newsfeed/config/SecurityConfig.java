@@ -32,7 +32,7 @@ public class SecurityConfig {
                 .requestMatchers("/h2-console/**").authenticated()
                 .requestMatchers("/astocks/**").authenticated()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/digest", "/digest/{date}", "/digest/generation-status", "/digest/generation-error", "/search", "/search/api", "/error").permitAll()
-                .requestMatchers("/feeds/**", "/api/feeds/**", "/reports/**", "/tags/**", "/digest/**").authenticated()
+                .requestMatchers("/feeds/**", "/api/feeds/**", "/reports/**", "/tags/**", "/digest/**", "/opinion/**", "/api/opinion/**").authenticated()
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form

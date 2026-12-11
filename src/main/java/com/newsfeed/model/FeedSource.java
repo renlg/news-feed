@@ -29,6 +29,12 @@ public class FeedSource {
     @Column(nullable = false)
     private String protocol = "RSS";
 
+    @Column(name = "parser_config", columnDefinition = "TEXT")
+    private String parserConfig;
+
+    @Column(name = "category")
+    private String category;
+
     @ManyToMany
     @JoinTable(
             name = "feed_source_tag",
