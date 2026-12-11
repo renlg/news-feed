@@ -1,0 +1,2 @@
+package com.newsfeed.opinion.model; import jakarta.persistence.*;
+@Entity @Table(name="op_topic_item",indexes=@Index(name="idx_op_topic_item_raw",columnList="raw_item_id")) public class OpTopicItem { @EmbeddedId public Id id; @Column(name="is_primary",nullable=false) public Boolean isPrimary=false; @Embeddable public static class Id { @Column(name="topic_id") public Long topicId; @Column(name="raw_item_id") public Long rawItemId; } }

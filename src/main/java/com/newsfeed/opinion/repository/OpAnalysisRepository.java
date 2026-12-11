@@ -1,0 +1,1 @@
+package com.newsfeed.opinion.repository; import org.springframework.data.jpa.repository.JpaRepository; import com.newsfeed.opinion.model.OpAnalysis; public interface OpAnalysisRepository extends JpaRepository<OpAnalysis,Long>{}

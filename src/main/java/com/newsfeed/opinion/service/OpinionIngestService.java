@@ -1,0 +1,76 @@
+package com.newsfeed.opinion.service;
+
+import com.newsfeed.opinion.model.*;
+import com.newsfeed.opinion.repository.*;
+import com.newsfeed.service.json.JsonFeedItem;
+import com.newsfeed.model.FeedSource;
+import com.newsfeed.model.Article;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDateTime;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class OpinionIngestService {
+    private final OpSourceRepository sources;
+    private final OpFetchBatchRepository batches;
+    private final OpRawItemRepository rawItems;
+    private final OpKeywordRepository keywords;
+    private final OpHitRepository hits;
+    private final OpMetricSnapshotRepository metrics;
+    private final OpAlertRepository alerts;
+    private final OpTopicItemRepository topicItems;
+    private final KeywordMatcher matcher;
+    private final TopicMerger merger;
+    private final AlertRuleEngine rules;
+
+    public OpinionIngestService(OpSourceRepository sources, OpFetchBatchRepository batches, OpRawItemRepository rawItems,
+            OpKeywordRepository keywords, OpHitRepository hits, OpMetricSnapshotRepository metrics,
+            OpAlertRepository alerts, OpTopicItemRepository topicItems, KeywordMatcher matcher,
+            TopicMerger merger, AlertRuleEngine rules) {
+        this.sources = sources; this.batches = batches; this.rawItems = rawItems; this.keywords = keywords;
+        this.hits = hits; this.metrics = metrics; this.alerts = alerts; this.topicItems = topicItems;
+        this.matcher = matcher; this.merger = merger; this.rules = rules;
+    }
+
+    @Transactional
+    public OpFetchBatch ingest(FeedSource feed, List<JsonFeedItem> items) {
+        OpSource source = sources.findByFeedSourceId(feed.getId()).orElseThrow();
+        LocalDateTime now = LocalDateTime.now();
+        OpFetchBatch batch = new OpFetchBatch(); batch.sourceId = source.id; batch.startedAt = now; batch.status = "running"; batch.itemCount = items.size();
+        batch = batches.save(batch);
+        int saved = 0;
+        for (JsonFeedItem item : items) {
+            OpRawItem raw = toRaw(source.id, batch.id, item, now);
+            if (rawItems.existsBySourceIdAndExternalIdAndFetchedAt(raw.sourceId, raw.externalId, raw.fetchedAt)) continue;
+            raw = rawItems.save(raw); saved++;
+            TopicMerger.Result merged = merger.merge(raw);
+            OpTopicItem link = new OpTopicItem(); link.id = new OpTopicItem.Id(); link.id.topicId = merged.topic().id; link.id.rawItemId = raw.id; link.isPrimary = merged.isNew(); topicItems.save(link);
+            for (OpKeyword keyword : keywords.findByEnabledTrue()) {
+                if (!matcher.matches(keyword, raw.title + " " + Optional.ofNullable(raw.contentText).orElse(""))) continue;
+                OpHit hit = new OpHit(); hit.rawItemId = raw.id; hit.keywordId = keyword.id; hit.matchedText = raw.title; hit.hitAt = now; hits.save(hit);
+                createAlert(rules.keywordNegative(keyword), merged.topic(), raw, keyword, now);
+                createAlert(rules.rankTop3(raw, true), merged.topic(), raw, keyword, now);
+            }
+            metric(merged.topic().id, "hot_value", raw.hotValue, now);
+            metric(merged.topic().id, "rank", raw.rank == null ? null : raw.rank.longValue(), now);
+        }
+        batch.newCount = saved; batch.status = "success"; batch.finishedAt = LocalDateTime.now(); batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
+        return batches.save(batch);
+    }
+
+    public OpFetchBatch ingestArticles(FeedSource feed, List<Article> articles) {
+        List<JsonFeedItem> items = articles.stream().map(a -> new JsonFeedItem(null, a.getTitle(), a.getLink(),
+                a.getAuthor(), a.getContent(), null, null, null, "{}", a.getPublishedAt())).toList();
+        return ingest(feed, items);
+    }
+
+    private OpRawItem toRaw(Long sourceId, Long batchId, JsonFeedItem item, LocalDateTime now) {
+        OpRawItem raw = new OpRawItem(); raw.sourceId = sourceId; raw.batchId = batchId; raw.externalId = item.externalId(); raw.title = item.title(); raw.url = item.url(); raw.author = item.author(); raw.contentText = item.contentText(); raw.rank = item.rank(); raw.hotValue = item.hotValue(); raw.label = item.label(); raw.extraJson = item.extraJson(); raw.publishedAt = item.publishedAt(); raw.fetchedAt = now; raw.contentHash = sha256(item.title().trim().toLowerCase(Locale.ROOT)); raw.simhash = (long) item.title().hashCode(); return raw;
+    }
+    private void metric(Long id, String name, Long value, LocalDateTime at) { if (value == null) return; OpMetricSnapshot m = new OpMetricSnapshot(); m.targetType = "topic"; m.targetId = id; m.metric = name; m.value = java.math.BigDecimal.valueOf(value); m.capturedAt = at; metrics.save(m); }
+    private void createAlert(AlertRuleEngine.Rule rule, OpTopic topic, OpRawItem raw, OpKeyword keyword, LocalDateTime now) { if (rule == null) return; String key = rules.dedupKey(rule.code(), topic.id, now); if (alerts.existsByDedupKey(key)) return; OpAlert alert = new OpAlert(); alert.topicId = topic.id; alert.rawItemId = raw.id; alert.keywordId = keyword.id; alert.level = rule.level(); alert.ruleCode = rule.code(); alert.title = raw.title; alert.detail = rule.detail(); alert.createdAt = now; alert.status = "open"; alert.dedupKey = key; alerts.save(alert); }
+    private String sha256(String value) { try { byte[] bytes = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)); StringBuilder result = new StringBuilder(); for (byte b : bytes) result.append(String.format("%02x", b)); return result.toString(); } catch (Exception e) { throw new IllegalStateException(e); } }
+}

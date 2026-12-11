@@ -1,0 +1,1 @@
+package com.newsfeed.opinion.repository; import org.springframework.data.jpa.repository.JpaRepository; import com.newsfeed.opinion.model.OpSyncCursor; public interface OpSyncCursorRepository extends JpaRepository<OpSyncCursor,Long>{}

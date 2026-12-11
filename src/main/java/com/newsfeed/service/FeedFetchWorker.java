@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.newsfeed.opinion.service.OpinionIngestService;
+import com.newsfeed.service.json.JsonFeedParser;
 
 @Slf4j
 @Service
@@ -23,6 +25,7 @@ public class FeedFetchWorker {
     private final List<FeedParser> feedParsers;
     private final FetchLogService fetchLogService;
     private final FeedFetchService feedFetchService;
+    private final OpinionIngestService opinionIngestService;
 
     @Value("${newsfeed.fetch.max-articles-per-feed:500}")
     private int maxArticlesPerFeed;
@@ -33,12 +36,14 @@ public class FeedFetchWorker {
                            ArticleService articleService,
                            List<FeedParser> feedParsers,
                            FetchLogService fetchLogService,
-                           @Lazy FeedFetchService feedFetchService) {
+                           @Lazy FeedFetchService feedFetchService,
+                           OpinionIngestService opinionIngestService) {
         this.feedSourceService = feedSourceService;
         this.articleService = articleService;
         this.feedParsers = feedParsers;
         this.fetchLogService = fetchLogService;
         this.feedFetchService = feedFetchService;
+        this.opinionIngestService = opinionIngestService;
     }
 
     private FeedParser getParser(String protocol) {
@@ -66,7 +71,20 @@ public class FeedFetchWorker {
             int saved = 0;
             try {
                 FeedParser parser = getParser(source.getProtocol());
+                if (source.getCategory() != null && "JSON".equalsIgnoreCase(source.getProtocol())
+                        && parser instanceof JsonFeedParser jsonParser) {
+                    var batch = opinionIngestService.ingest(source, jsonParser.parseItems(source.getUrl(), source));
+                    feedSourceService.updateLastFetchedAt(source.getId());
+                    fetchLogService.logSuccess(source.getId(), source.getName(), batch.newCount);
+                    return;
+                }
                 List<Article> articles = parser.parse(source.getUrl(), source);
+                if (source.getCategory() != null) {
+                    var batch = opinionIngestService.ingestArticles(source, articles);
+                    feedSourceService.updateLastFetchedAt(source.getId());
+                    fetchLogService.logSuccess(source.getId(), source.getName(), batch.newCount);
+                    return;
+                }
 
                 if (!articles.isEmpty()) {
                     int totalParsed = articles.size();

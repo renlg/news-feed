@@ -4,6 +4,7 @@ import com.newsfeed.model.Article;
 import com.newsfeed.model.FeedSource;
 import com.newsfeed.config.CanonicalTime;
 import com.newsfeed.service.FeedParser;
+import com.newsfeed.service.SafeHttpFetcher;
 import com.rometools.rome.feed.synd.SyndEntry;
 import com.rometools.rome.feed.synd.SyndFeed;
 import com.rometools.rome.io.SyndFeedInput;
@@ -33,10 +34,6 @@ import java.util.List;
 @Component
 public class RssFeedParser implements FeedParser {
 
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
-    private static final int MAX_REDIRECTS = 5;
-    private static final long MAX_FEED_BYTES = 10L * 1024 * 1024;
     private static final int MAX_AUTHOR_LENGTH = 255;
 
     @Override
@@ -44,23 +41,21 @@ public class RssFeedParser implements FeedParser {
         return "RSS";
     }
 
-    @Override
+    private final SafeHttpFetcher safeHttpFetcher;
+
+    public RssFeedParser(SafeHttpFetcher safeHttpFetcher) { this.safeHttpFetcher = safeHttpFetcher; }
+
     public List<Article> parse(String url, FeedSource source) {
         List<Article> articles = new ArrayList<>();
         try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(CONNECT_TIMEOUT)
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .build();
-
-            HttpResponse<InputStream> response = fetchWithValidatedRedirects(client, URI.create(url));
+            HttpResponse<InputStream> response = safeHttpFetcher.fetch(url, java.util.Map.of(), null);
 
             SAXBuilder saxBuilder = new SAXBuilder();
             saxBuilder.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             saxBuilder.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             saxBuilder.setExpandEntities(false);
 
-            try (InputStream is = new SizeLimitedInputStream(response.body(), MAX_FEED_BYTES);
+            try (InputStream is = safeHttpFetcher.limited(response.body());
                  XmlReader xmlReader = new XmlReader(is)) {
                 StringWriter xmlBuffer = new StringWriter();
                 xmlReader.transferTo(xmlBuffer);
@@ -137,49 +132,6 @@ public class RssFeedParser implements FeedParser {
                 : author;
     }
 
-    private HttpResponse<InputStream> fetchWithValidatedRedirects(HttpClient client, URI initialUri)
-            throws IOException, InterruptedException {
-        URI currentUri = initialUri;
-        for (int redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
-            validatePublicHttpUri(currentUri);
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(currentUri)
-                    .timeout(REQUEST_TIMEOUT)
-                    .header("User-Agent", "NewsFeed/1.0")
-                    .GET()
-                    .build();
-            HttpResponse<InputStream> response = client.send(request,
-                    HttpResponse.BodyHandlers.ofInputStream());
-            int status = response.statusCode();
-            if (!isRedirect(status)) {
-                if (status < 200 || status >= 300) {
-                    response.body().close();
-                    throw new IOException("Feed server returned HTTP " + status);
-                }
-                long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1);
-                if (contentLength > MAX_FEED_BYTES) {
-                    response.body().close();
-                    throw new IOException("Feed response exceeds 10 MB limit");
-                }
-                return response;
-            }
-
-            String location = response.headers().firstValue("Location").orElse(null);
-            response.body().close();
-            if (location == null) {
-                throw new IOException("Feed redirect is missing a Location header");
-            }
-            if (redirectCount == MAX_REDIRECTS) {
-                throw new IOException("Feed exceeded " + MAX_REDIRECTS + " redirects");
-            }
-            currentUri = currentUri.resolve(location);
-        }
-        throw new IOException("Feed redirect handling failed");
-    }
-
-    private boolean isRedirect(int status) {
-        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
-    }
 
     private void validatePublicHttpUri(URI uri) throws IOException {
         String scheme = uri.getScheme();
