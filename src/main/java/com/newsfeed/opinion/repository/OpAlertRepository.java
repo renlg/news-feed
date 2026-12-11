@@ -5,4 +5,6 @@ import java.util.*;
 public interface OpAlertRepository extends JpaRepository<OpAlert, Long> {
     boolean existsByDedupKey(String dedupKey);
     List<OpAlert> findByStatusOrderByCreatedAtDesc(String status);
+    List<OpAlert> findTop10ByOrderByCreatedAtDesc();
+    long countByStatus(String status);
 }

@@ -67,20 +67,32 @@ public class FeedFetchWorker {
             return;
         }
         feedFetchService.markFetching(source.getId());
+        com.newsfeed.opinion.model.OpFetchBatch opinionBatch = null;
         try {
             int saved = 0;
             try {
                 FeedParser parser = getParser(source.getProtocol());
-                if (source.getCategory() != null && "JSON".equalsIgnoreCase(source.getProtocol())
+                boolean opinion = "hotlist".equalsIgnoreCase(source.getCategory())
+                        || "article".equalsIgnoreCase(source.getCategory());
+                if (opinion) {
+                    opinionBatch = opinionIngestService.begin(source, 0);
+                }
+                if (opinion && "JSON".equalsIgnoreCase(source.getProtocol())
                         && parser instanceof JsonFeedParser jsonParser) {
-                    var batch = opinionIngestService.ingest(source, jsonParser.parseItems(source.getUrl(), source));
+                    var items = jsonParser.parseItems(source.getUrl(), source);
+                    opinionBatch.itemCount = items.size();
+                    opinionIngestService.ingestItems(opinionBatch, source, items);
+                    var batch = opinionIngestService.finish(opinionBatch, opinionBatch.newCount);
                     feedSourceService.updateLastFetchedAt(source.getId());
                     fetchLogService.logSuccess(source.getId(), source.getName(), batch.newCount);
                     return;
                 }
                 List<Article> articles = parser.parse(source.getUrl(), source);
-                if (source.getCategory() != null) {
-                    var batch = opinionIngestService.ingestArticles(source, articles);
+                if (opinion) {
+                    var items = opinionIngestService.convertArticles(articles);
+                    opinionBatch.itemCount = items.size();
+                    opinionIngestService.ingestItems(opinionBatch, source, items);
+                    var batch = opinionIngestService.finish(opinionBatch, opinionBatch.newCount);
                     feedSourceService.updateLastFetchedAt(source.getId());
                     fetchLogService.logSuccess(source.getId(), source.getName(), batch.newCount);
                     return;
@@ -107,6 +119,9 @@ public class FeedFetchWorker {
                 feedSourceService.updateLastFetchedAt(source.getId());
                 fetchLogService.logSuccess(source.getId(), source.getName(), saved);
             } catch (Exception e) {
+                if (opinionBatch != null && "running".equals(opinionBatch.status)) {
+                    opinionIngestService.fail(opinionBatch, e);
+                }
                 log.error("Error processing feed '{}': {}", source.getName(), e.getMessage(), e);
                 fetchLogService.logFailure(source.getId(), source.getName(), e.getMessage());
             }

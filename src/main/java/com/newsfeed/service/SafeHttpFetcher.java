@@ -8,17 +8,25 @@ import java.net.http.*;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 @Component
 public class SafeHttpFetcher {
+    @Value("${newsfeed.http.proxy-host:}") private String proxyHost;
+    @Value("${newsfeed.http.proxy-port:0}") private int proxyPort;
     public static final long MAX_BYTES = 10L * 1024 * 1024;
     public HttpResponse<InputStream> fetch(String url, Map<String,String> headers, String warmup) throws IOException, InterruptedException {
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).followRedirects(HttpClient.Redirect.NEVER).cookieHandler(new CookieManager()).build();
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30))
+                .followRedirects(HttpClient.Redirect.NEVER).cookieHandler(new CookieManager());
+        if (proxyHost != null && !proxyHost.isBlank() && proxyPort > 0) {
+            builder.proxy(ProxySelector.of(new InetSocketAddress(proxyHost, proxyPort)));
+        }
+        HttpClient client = builder.build();
         if (warmup != null && !warmup.isBlank()) fetchOne(client, URI.create(warmup), Map.of());
         URI uri = URI.create(url);
         for (int i=0;i<=5;i++) {
             validatePublicHttpUri(uri);
-            HttpRequest.Builder b=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30)).header("User-Agent","NewsFeed/1.0");
+            HttpRequest.Builder b=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30)).header("User-Agent","Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
             headers.forEach(b::header);
             HttpResponse<InputStream> r=client.send(b.GET().build(), HttpResponse.BodyHandlers.ofInputStream());
             if (r.statusCode()>=200 && r.statusCode()<300) {

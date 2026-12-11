@@ -23,6 +23,9 @@ server:
   port: 8891
 
 newsfeed:
+  http:
+    proxy-host: ${NEWSFEED_HTTP_PROXY_HOST:}
+    proxy-port: ${NEWSFEED_HTTP_PROXY_PORT:0}
   fetch:
     default-interval-minutes: 15
     max-articles-per-feed: 500
