@@ -1,0 +1,3 @@
+package com.newsfeed.opinion;
+import com.newsfeed.opinion.model.OpRawItem; import com.newsfeed.opinion.service.AlertRuleEngine; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*;
+class AlertRuleEngineTest { @Test void boundaries(){var e=new AlertRuleEngine();var i=new OpRawItem();i.rank=3;assertNotNull(e.rankTop3(i,true));i.rank=4;assertNull(e.rankTop3(i,true));assertNotNull(e.growth2x(10L,20L));assertNull(e.growth2x(10L,19L));assertNotNull(e.crossSource3(3));assertNull(e.crossSource3(2));} @Test void hourlyDedup(){var e=new AlertRuleEngine();var t=java.time.LocalDateTime.of(2026,1,1,1,0);assertEquals(e.dedupKey("x",1L,t),e.dedupKey("x",1L,t.plusMinutes(30)));assertNotEquals(e.dedupKey("x",1L,t),e.dedupKey("x",1L,t.plusHours(1)));} }

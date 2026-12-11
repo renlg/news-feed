@@ -1,0 +1,3 @@
+package com.newsfeed.opinion;
+import com.newsfeed.opinion.service.*; import com.newsfeed.opinion.repository.OpTopicRepository; import org.junit.jupiter.api.Test; import static org.mockito.Mockito.*; import static org.junit.jupiter.api.Assertions.*;
+class TopicMergerTest { @Test void nullHotValueDoesNotThrow(){var r=mock(OpTopicRepository.class);when(r.findByContentHash(any())).thenReturn(java.util.Optional.empty());when(r.save(any())).thenAnswer(x->x.getArgument(0));var i=new com.newsfeed.opinion.model.OpRawItem();i.contentHash="a";i.title="标题";i.fetchedAt=java.time.LocalDateTime.now();i.simhash=1L;assertDoesNotThrow(()->new TopicMerger(r).merge(i));} }
