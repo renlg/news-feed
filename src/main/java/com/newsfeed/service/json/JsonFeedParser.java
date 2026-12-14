@@ -38,8 +38,17 @@ public class JsonFeedParser implements FeedParser {
             config.path("headers").fields().forEachRemaining(e -> headers.put(e.getKey(), e.getValue().asText()));
             var response = fetcher.fetch(url, headers, config.path("cookieWarmup").asText(null));
             try (var input = fetcher.limited(response.body())) {
-                JsonNode root = mapper.readTree(input);
-                JsonNode list = at(root, config.path("listPath").asText());
+                return parseItemsFromJson(mapper.readTree(input).toString(), source);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse JSON feed from " + url + ": " + e.getMessage(), e);
+        }
+    }
+
+    public List<JsonFeedItem> parseItemsFromJson(String json, FeedSource source) {
+        try {
+            JsonNode config = mapper.readTree(Optional.ofNullable(source.getParserConfig()).orElse("{}"));
+            JsonNode list = at(mapper.readTree(json), config.path("listPath").asText());
                 List<JsonFeedItem> result = new ArrayList<>();
                 if (!list.isArray()) return result;
                 for (JsonNode item : list) {
@@ -50,7 +59,7 @@ public class JsonFeedParser implements FeedParser {
                     String externalId = value(item, config.path("externalId").asText());
                     String link = value(item, config.path("url").asText());
                     if (link == null) link = template(config.path("urlTemplate").asText(null), title, externalId);
-                    if (link == null) link = url + "#" + URLEncoder.encode(title, StandardCharsets.UTF_8);
+                    if (link == null) link = source.getUrl() + "#" + URLEncoder.encode(title, StandardCharsets.UTF_8);
                     result.add(new JsonFeedItem(externalId, title, link,
                             value(item, config.path("author").asText()), content,
                             integer(value(item, config.path("rank").asText())),
@@ -58,9 +67,8 @@ public class JsonFeedParser implements FeedParser {
                             mapper.writeValueAsString(item), time(value(item, config.path("publishedAtUnix").asText()))));
                 }
                 return result;
-            }
         } catch (Exception e) {
-            throw new RuntimeException("Failed to parse JSON feed from " + url + ": " + e.getMessage(), e);
+            throw new RuntimeException("Failed to parse JSON fixture: " + e.getMessage(), e);
         }
     }
 
