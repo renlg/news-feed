@@ -8,6 +8,18 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface OpRawItemRepository extends JpaRepository<OpRawItem, Long> {
+    @Query("select count(distinct i.sourceId) from OpTopicItem ti join OpRawItem i on i.id=ti.id.rawItemId where ti.id.topicId=:topicId")
+    long countDistinctSources(Long topicId);
+
+    /**
+     * Distinct sources on a topic EXCLUDING one source. Used by TopicMerger because the current
+     * item's link row is not yet persisted when the merge runs, so its own source must be
+     * excluded and then re-added exactly once — otherwise repeated reports by the same source
+     * would inflate sourceCount.
+     */
+    @Query("select count(distinct i.sourceId) from OpTopicItem ti join OpRawItem i on i.id=ti.id.rawItemId "
+            + "where ti.id.topicId=:topicId and i.sourceId<>:excludedSourceId")
+    long countDistinctSourcesExcluding(Long topicId, Long excludedSourceId);
     interface TopicItemView {
         String getPlatform();
         String getDisplayName();

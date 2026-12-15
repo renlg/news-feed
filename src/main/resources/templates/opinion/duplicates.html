@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>重复识别</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="bg-dark text-light"><nav class="navbar navbar-expand-lg navbar-dark bg-dark border-bottom border-secondary"><div class="container"><a class="navbar-brand fw-bold" href="/feeds">NewsFeed</a><div class="navbar-nav ms-auto"><a class="nav-link" href="/feeds">Sources</a><a class="nav-link" href="/search">Search</a><a class="nav-link" href="/digest">Daily Digest</a><a class="nav-link" href="/reports">Reports</a><a class="nav-link" href="/astocks">A股</a><a class="nav-link active" href="/opinion">舆情</a><a class="nav-link" href="/reports/backups">Backups</a><a class="nav-link" href="/tags">Tags</a></div></div></nav>
+<nav class="navbar navbar-dark bg-dark border-top border-secondary px-3 py-1">
+  <div class="container">
+    <a class="navbar-brand py-1" href="/opinion">舆情监控</a>
+    <div class="navbar-nav flex-row gap-3">
+      <a class="nav-link py-1" href="/opinion">总览</a>
+      <a class="nav-link py-1" href="/opinion/topics">话题</a>
+      <a class="nav-link py-1 active" href="/opinion/duplicates">重复识别</a>
+      <a class="nav-link py-1" href="/opinion/alerts">预警</a>
+      <a class="nav-link py-1" href="/opinion/sources">源管理</a>
+      <a class="nav-link py-1" href="/opinion/keywords">关键词</a>
+    </div>
+  </div>
+</nav><main class="container py-4"><h1>重复识别</h1><table class="table table-dark"><thead><tr><th>话题A</th><th>话题B</th><th>AI判定</th><th>置信度</th><th>理由</th><th>时间</th><th>状态</th></tr></thead><tbody id="rows"></tbody></table><div id="pager"></div></main><script src="/js/ajax-pagination.js"></script><script>function load(p){AjaxPagination.request('/api/opinion/duplicates',new URLSearchParams({page:p,size:20})).then(d=>{rows.innerHTML=d.content.map(x=>'<tr><td>'+x.topicId+'</td><td>'+x.candidateTopicId+'</td><td>'+(x.aiSameEvent===true?'同一事件':x.aiSameEvent===false?'不同事件':'待识别')+'</td><td>'+(x.aiConfidence??'--')+'</td><td>'+(x.aiReason??'--')+'</td><td>'+AjaxPagination.dateTime(x.createdAt)+'</td><td>'+x.status+'</td></tr>').join('');pager.replaceChildren(AjaxPagination.pagination(d,load));})}load(0)</script></body></html>

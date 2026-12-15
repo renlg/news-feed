@@ -17,12 +17,12 @@ import java.util.List;
 
 /** Sends chat requests. */
 @Slf4j
-final class AiChatClient {
+public final class AiChatClient {
 
     private AiChatClient() {
     }
 
-    static HttpResponse<String> send(AiConfig aiConfig, ObjectMapper objectMapper,
+    public static HttpResponse<String> send(AiConfig aiConfig, ObjectMapper objectMapper,
                                      ObjectNode requestBody, Duration timeout,
                                      String operation) throws IOException, InterruptedException {
         String primaryModel = requestBody.path("model").asText();

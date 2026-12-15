@@ -19,6 +19,8 @@ public class OpTopic {
     @Column(nullable = false) public Integer sourceCount = 0;
     @Column(nullable = false) public Integer itemCount = 0;
     public Long peakHotValue;
+    @Column(name = "current_hot_score") public Integer currentHotScore;
+    @Column(name = "peak_hot_score") public Integer peakHotScore;
     @Column(nullable = false, length = 16) public String status = "active";
     @Column(name = "created_at", nullable = false) public LocalDateTime createdAt;
 }

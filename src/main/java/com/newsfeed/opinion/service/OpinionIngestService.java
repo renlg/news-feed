@@ -26,15 +26,17 @@ public class OpinionIngestService {
     private final TopicMerger merger;
     private final AlertRuleEngine rules;
     private final SimHashService simHashes;
+    private final HotScoreNormalizer normalizer;
 
     public OpinionIngestService(OpSourceRepository sources, OpFetchBatchRepository batches, OpRawItemRepository rawItems,
             OpKeywordRepository keywords, OpHitRepository hits, OpMetricSnapshotRepository metrics,
             OpAlertRepository alerts, OpTopicItemRepository topicItems, KeywordMatcher matcher,
-            TopicMerger merger, AlertRuleEngine rules, SimHashService simHashes) {
+            TopicMerger merger, AlertRuleEngine rules, SimHashService simHashes, HotScoreNormalizer normalizer) {
         this.sources = sources; this.batches = batches; this.rawItems = rawItems; this.keywords = keywords;
         this.hits = hits; this.metrics = metrics; this.alerts = alerts; this.topicItems = topicItems;
         this.matcher = matcher; this.merger = merger; this.rules = rules;
         this.simHashes = simHashes;
+        this.normalizer = normalizer;
     }
 
     @Transactional
@@ -63,8 +65,9 @@ public class OpinionIngestService {
         int saved = 0;
         OpSource source = sources.findByFeedSourceId(feed.getId()).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
-        for (JsonFeedItem item : items) {
-            OpRawItem raw = toRaw(source.id, batch.id, item, now);
+        List<OpRawItem> normalized = items.stream().map(item -> toRaw(source.id, batch.id, item, now)).toList();
+        normalizer.normalize(normalized);
+        for (OpRawItem raw : normalized) {
             if ((raw.externalId != null && rawItems.existsBySourceIdAndExternalId(raw.sourceId, raw.externalId))
                     || rawItems.existsBySourceIdAndContentHash(raw.sourceId, raw.contentHash)) continue;
             raw = rawItems.save(raw); saved++;
@@ -77,6 +80,7 @@ public class OpinionIngestService {
                 createAlert(rules.rankTop3(raw, true), merged.topic(), raw, keyword, now);
             }
             metric(merged.topic().id, "hot_value", raw.hotValue, now);
+            metric(merged.topic().id, "hot_score", raw.hotScore == null ? null : raw.hotScore.longValue(), now);
             metric(merged.topic().id, "rank", raw.rank == null ? null : raw.rank.longValue(), now);
         }
         batch.newCount = saved;

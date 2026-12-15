@@ -7,4 +7,5 @@ public interface OpTopicRepository extends JpaRepository<OpTopic, Long> {
     Optional<OpTopic> findByContentHash(String contentHash);
     List<OpTopic> findTop10ByStatusOrderByPeakHotValueDesc(String status);
     List<OpTopic> findByOrderByLastSeenAtDesc(Pageable pageable);
+    List<OpTopic> findByLastSeenAtAfterOrderByLastSeenAtDesc(java.time.LocalDateTime since, Pageable pageable);
 }

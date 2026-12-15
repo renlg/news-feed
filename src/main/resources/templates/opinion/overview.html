@@ -19,6 +19,19 @@ body{background:#12161d}
     <form th:action="@{/logout}" method="post" class="d-inline"><button type="submit" class="btn btn-link nav-link">Logout</button></form>
   </div></div>
 </nav>
+<nav class="navbar navbar-dark bg-dark border-top border-secondary px-3 py-1">
+  <div class="container">
+    <a class="navbar-brand py-1" href="/opinion">舆情监控</a>
+    <div class="navbar-nav flex-row gap-3">
+      <a class="nav-link py-1" href="/opinion">总览</a>
+      <a class="nav-link py-1" href="/opinion/topics">话题</a>
+      <a class="nav-link py-1" href="/opinion/duplicates">重复识别</a>
+      <a class="nav-link py-1" href="/opinion/alerts">预警</a>
+      <a class="nav-link py-1" href="/opinion/sources">源管理</a>
+      <a class="nav-link py-1" href="/opinion/keywords">关键词</a>
+    </div>
+  </div>
+</nav>
 <main class="container py-4">
   <h1 class="mb-4">舆情总览</h1>
 
@@ -55,7 +68,7 @@ body{background:#12161d}
       <thead>
       <tr>
         <th>标题</th><th class="text-end">来源数</th><th class="text-end">条目数</th>
-        <th class="text-end">峰值热度</th><th>最后出现</th>
+        <th class="text-end">热度</th><th>最后出现</th>
       </tr>
       </thead>
       <tbody>
@@ -63,7 +76,7 @@ body{background:#12161d}
         <td><a class="link-info" th:href="@{/opinion/topics/{id}(id=${topic.id})}" th:text="${topic.title}">标题</a></td>
         <td class="text-end" th:text="${topic.sourceCount}">0</td>
         <td class="text-end" th:text="${topic.itemCount}">0</td>
-        <td class="text-end" th:text="${topic.peakHotValue}">0</td>
+        <td class="text-end" data-hotScore="true" th:title="'峰值 ' + ${topic.peakHotValue}"><span th:text="${topic.currentHotScore == null ? '--' : topic.currentHotScore}">--</span><div class="progress" style="height:6px" th:if="${topic.currentHotScore != null}"><div class="progress-bar" th:style="'width:' + ${topic.currentHotScore} + '%' "></div></div></td>
         <td th:text="${topic.lastSeenAt}">时间</td>
       </tr>
       <tr th:if="${#lists.isEmpty(hotTopics)}">

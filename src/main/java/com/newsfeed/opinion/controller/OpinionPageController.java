@@ -16,4 +16,5 @@ public class OpinionPageController {
     @GetMapping("/alerts") public String alerts(@RequestParam(defaultValue="open") String status, Model model) { model.addAttribute("status", status); model.addAttribute("alerts", query.alertsForStatus(status)); return "opinion/alerts"; }
     @GetMapping("/sources") public String sources(Model model) { model.addAttribute("sources", query.sourcesWithBatches()); return "opinion/sources"; }
     @GetMapping("/keywords") public String keywords(Model model) { model.addAttribute("keywords", query.allKeywords()); return "opinion/keywords"; }
+    @GetMapping("/duplicates") public String duplicates() { return "opinion/duplicates"; }
 }

@@ -15,6 +15,19 @@ body{background:#12161d}
 </head>
 <body>
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark border-bottom border-secondary"><div class="container"><a class="navbar-brand fw-bold" href="/feeds">NewsFeed</a><div class="navbar-nav ms-auto"><a class="nav-link" href="/feeds">Sources</a><a class="nav-link" href="/search">Search</a><a class="nav-link" href="/digest">Daily Digest</a><a class="nav-link" href="/reports">Reports</a><a class="nav-link" href="/astocks">A股</a><a class="nav-link active" href="/opinion">舆情</a><a class="nav-link" href="/reports/backups">Backups</a><a class="nav-link" href="/tags">Tags</a><form th:action="@{/logout}" method="post" class="d-inline"><button type="submit" class="btn btn-link nav-link">Logout</button></form></div></div></nav>
+<nav class="navbar navbar-dark bg-dark border-top border-secondary px-3 py-1">
+  <div class="container">
+    <a class="navbar-brand py-1" href="/opinion">舆情监控</a>
+    <div class="navbar-nav flex-row gap-3">
+      <a class="nav-link py-1" href="/opinion">总览</a>
+      <a class="nav-link py-1" href="/opinion/topics">话题</a>
+      <a class="nav-link py-1" href="/opinion/duplicates">重复识别</a>
+      <a class="nav-link py-1" href="/opinion/alerts">预警</a>
+      <a class="nav-link py-1" href="/opinion/sources">源管理</a>
+      <a class="nav-link py-1" href="/opinion/keywords">关键词</a>
+    </div>
+  </div>
+</nav>
 <main class="container py-4">
   <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
@@ -57,7 +70,7 @@ body{background:#12161d}
       <thead>
       <tr>
         <th>平台</th><th>来源</th><th>标题</th>
-        <th class="text-end">热度</th><th class="text-end">排名</th><th>采集时间</th>
+        <th class="text-end">热度</th><th class="text-end">热度评分</th><th class="text-end">排名</th><th>采集时间</th>
       </tr>
       </thead>
       <tbody>
@@ -70,6 +83,7 @@ body{background:#12161d}
           <span th:if="${item.url == null}" th:text="${item.title}">标题</span>
         </td>
         <td class="text-end" th:text="${item.hotValue}">0</td>
+        <td class="text-end" th:text="${item.hotScore == null ? '--' : item.hotScore}">--</td>
         <td class="text-end" th:text="${item.rank}">0</td>
         <td th:text="${item.fetchedAt}">时间</td>
       </tr>
