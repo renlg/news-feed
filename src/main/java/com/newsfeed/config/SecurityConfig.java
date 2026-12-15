@@ -13,6 +13,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.authentication.rememberme.JdbcTokenRepositoryImpl;
+import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository;
 
 @Configuration
 @EnableWebSecurity
@@ -24,8 +26,19 @@ public class SecurityConfig {
     @Value("${app.security.password}")
     private String password;
 
+    @Value("${app.security.remember-me-key}")
+    private String rememberMeKey;
+
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public PersistentTokenRepository persistentTokenRepository(javax.sql.DataSource dataSource) {
+        JdbcTokenRepositoryImpl repository = new JdbcTokenRepositoryImpl();
+        repository.setDataSource(dataSource);
+        return repository;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+            PersistentTokenRepository persistentTokenRepository) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/css/**", "/js/**", "/login").permitAll()
@@ -38,6 +51,12 @@ public class SecurityConfig {
             .formLogin(form -> form
                 .loginPage("/login")
                 .defaultSuccessUrl("/feeds", true)
+            )
+            .rememberMe(rememberMe -> rememberMe
+                .tokenRepository(persistentTokenRepository)
+                .key(rememberMeKey)
+                .tokenValiditySeconds(30 * 24 * 60 * 60)
+                .useSecureCookie(false)
             )
             .logout(logout -> logout
                 .logoutUrl("/logout")

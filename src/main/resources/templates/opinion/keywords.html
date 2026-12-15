@@ -11,16 +11,7 @@ body{background:#12161d}
 </style>
 </head>
 <body>
-<nav class="navbar navbar-dark bg-dark px-3">
-  <a class="navbar-brand" href="/opinion">舆情监控</a>
-  <div>
-    <a class="nav-link d-inline text-light" href="/opinion/topics">话题</a>
-    <a class="nav-link d-inline text-light" href="/opinion/alerts">预警</a>
-    <a class="nav-link d-inline text-light" href="/opinion/sources">源管理</a>
-    <a class="nav-link d-inline text-light" href="/opinion/keywords">关键词</a>
-    <a class="nav-link d-inline text-secondary" href="/feeds">新闻源</a>
-  </div>
-</nav>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark border-bottom border-secondary"><div class="container"><a class="navbar-brand fw-bold" href="/feeds">NewsFeed</a><div class="navbar-nav ms-auto"><a class="nav-link" href="/feeds">Sources</a><a class="nav-link" href="/search">Search</a><a class="nav-link" href="/digest">Daily Digest</a><a class="nav-link" href="/reports">Reports</a><a class="nav-link" href="/astocks">A股</a><a class="nav-link active" href="/opinion">舆情</a><a class="nav-link" href="/reports/backups">Backups</a><a class="nav-link" href="/tags">Tags</a><form th:action="@{/logout}" method="post" class="d-inline"><button type="submit" class="btn btn-link nav-link">Logout</button></form></div></div></nav>
 <main class="container py-4">
   <h1 class="mb-3">关键词管理</h1>
 

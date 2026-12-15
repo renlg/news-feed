@@ -16,6 +16,11 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always
+      continue-on-error: false
   thymeleaf:
     cache: false
 
@@ -38,6 +43,7 @@ app:
   security:
     username: ${APP_SECURITY_USERNAME:admin}
     password: ${APP_SECURITY_PASSWORD:admin123}
+    remember-me-key: ${APP_SECURITY_REMEMBER_ME_KEY:news-feed-remember-me-key-change-in-production}
 
 ai:
   api:
