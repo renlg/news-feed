@@ -25,6 +25,8 @@ public interface OpRawItemRepository extends JpaRepository<OpRawItem, Long> {
     List<TopicItemView> findTopicItems(Long topicId);
 
     boolean existsBySourceIdAndExternalIdAndFetchedAt(Long sourceId, String externalId, LocalDateTime fetchedAt);
+    boolean existsBySourceIdAndExternalId(Long sourceId, String externalId);
+    boolean existsBySourceIdAndContentHash(Long sourceId, String contentHash);
     List<OpRawItem> findBySourceIdAndFetchedAtBetween(Long sourceId, LocalDateTime from, LocalDateTime to);
     @Modifying
     @Query("delete from OpRawItem i where i.fetchedAt < :cutoff")

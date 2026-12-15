@@ -130,8 +130,8 @@ document.addEventListener('DOMContentLoaded', function () {
   sizeSelect.value = pageSize;
 
   function badge(status) {
-    var labels = {success: '成功', failed: '失败', running: '采集中', no_change: '无更新'};
-    var classes = {success: 'text-bg-success', failed: 'text-bg-danger', running: 'text-bg-warning'};
+    var labels = {success: '成功', failed: '失败', running: '采集中', no_change: '无更新', no_data: '无数据'};
+    var classes = {success: 'text-bg-success', failed: 'text-bg-danger', running: 'text-bg-warning', no_data: 'text-bg-secondary'};
     return AjaxPagination.element('span', 'badge ' + (classes[status] || 'text-bg-secondary'), labels[status] || status);
   }
   function renderBatch(batch) {

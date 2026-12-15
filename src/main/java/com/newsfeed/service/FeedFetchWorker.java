@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import com.newsfeed.opinion.service.OpinionIngestService;
 import com.newsfeed.service.json.JsonFeedParser;
+import java.io.IOException;
 
 @Slf4j
 @Service
@@ -120,7 +121,8 @@ public class FeedFetchWorker {
                 fetchLogService.logSuccess(source.getId(), source.getName(), saved);
             } catch (Exception e) {
                 if (opinionBatch != null && "running".equals(opinionBatch.status)) {
-                    opinionIngestService.fail(opinionBatch, e);
+                    if (isExternalDataError(e)) opinionIngestService.noData(opinionBatch, e);
+                    else opinionIngestService.fail(opinionBatch, e);
                 }
                 log.error("Error processing feed '{}': {}", source.getName(), e.getMessage(), e);
                 fetchLogService.logFailure(source.getId(), source.getName(), e.getMessage());
@@ -128,5 +130,17 @@ public class FeedFetchWorker {
         } finally {
             feedFetchService.unmarkFetching(source.getId());
         }
+    }
+
+    private boolean isExternalDataError(Exception error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof IOException) return true;
+            current = current.getCause();
+        }
+        String message = String.valueOf(error.getMessage()).toLowerCase();
+        return message.contains("failed to parse json feed")
+                || message.contains("http status") || message.contains("http 状态")
+                || message.contains("feed server returned http");
     }
 }

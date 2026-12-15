@@ -65,7 +65,8 @@ public class OpinionIngestService {
         LocalDateTime now = LocalDateTime.now();
         for (JsonFeedItem item : items) {
             OpRawItem raw = toRaw(source.id, batch.id, item, now);
-            if (rawItems.existsBySourceIdAndExternalIdAndFetchedAt(raw.sourceId, raw.externalId, raw.fetchedAt)) continue;
+            if ((raw.externalId != null && rawItems.existsBySourceIdAndExternalId(raw.sourceId, raw.externalId))
+                    || rawItems.existsBySourceIdAndContentHash(raw.sourceId, raw.contentHash)) continue;
             raw = rawItems.save(raw); saved++;
             TopicMerger.Result merged = merger.merge(raw);
             OpTopicItem link = new OpTopicItem(); link.id = new OpTopicItem.Id(); link.id.topicId = merged.topic().id; link.id.rawItemId = raw.id; link.isPrimary = merged.isNew(); topicItems.save(link);
@@ -84,7 +85,7 @@ public class OpinionIngestService {
     @Transactional
     public OpFetchBatch finish(OpFetchBatch batch, int newCount) {
         batch.newCount = newCount;
-        batch.status = "success";
+        batch.status = newCount > 0 ? "success" : "no_change";
         batch.finishedAt = LocalDateTime.now();
         batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
         return batches.save(batch);
@@ -93,6 +94,15 @@ public class OpinionIngestService {
     @Transactional
     public void fail(OpFetchBatch batch, Exception error) {
         batch.status = "failed";
+        batch.finishedAt = LocalDateTime.now();
+        batch.errorMessage = error.getMessage();
+        batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
+        batches.save(batch);
+    }
+
+    @Transactional
+    public void noData(OpFetchBatch batch, Exception error) {
+        batch.status = "no_data";
         batch.finishedAt = LocalDateTime.now();
         batch.errorMessage = error.getMessage();
         batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
