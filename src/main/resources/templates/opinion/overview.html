@@ -76,7 +76,7 @@ body{background:#12161d}
         <td><a class="link-info" th:href="@{/opinion/topics/{id}(id=${topic.id})}" th:text="${topic.title}">标题</a></td>
         <td class="text-end" th:text="${topic.sourceCount}">0</td>
         <td class="text-end" th:text="${topic.itemCount}">0</td>
-        <td class="text-end" data-hotScore="true" th:title="'峰值 ' + ${topic.peakHotValue}"><span th:text="${topic.currentHotScore == null ? '--' : topic.currentHotScore}">--</span><div class="progress" style="height:6px" th:if="${topic.currentHotScore != null}"><div class="progress-bar" th:style="'width:' + ${topic.currentHotScore} + '%' "></div></div></td>
+        <td class="text-end" data-hotScore="true" th:title="${topic.peakHotValue == null ? '--' : '峰值 ' + topic.peakHotValue}"><span th:text="${topic.currentHotScore == null ? '--' : topic.currentHotScore}">--</span><div class="progress" style="height:6px" th:if="${topic.currentHotScore != null}"><div class="progress-bar" th:style="'width:' + ${topic.currentHotScore} + '%' "></div></div></td>
         <td th:text="${topic.lastSeenAt}">时间</td>
       </tr>
       <tr th:if="${#lists.isEmpty(hotTopics)}">

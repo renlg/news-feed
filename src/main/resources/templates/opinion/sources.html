@@ -75,7 +75,9 @@ body{background:#12161d}
       </tbody>
     </table>
   </div>
+<section class="container pb-4"><div class="card p-3"><h2>热度基准</h2><table class="table"><thead><tr><th>源</th><th>平台</th><th>样本</th><th>p50</th><th>p90</th><th>p99</th><th>更新时间</th></tr></thead><tbody><tr th:each="b : ${baselines}"><td th:text="${b.displayName == null ? '--' : b.displayName}">--</td><td th:text="${b.platform == null ? '--' : b.platform}">--</td><td th:text="${b.sampleCount}">--</td><td th:text="${b.p50 == null ? '--' : b.p50}">--</td><td th:text="${b.p90 == null ? '--' : b.p90}">--</td><td th:text="${b.p99 == null ? '--' : b.p99}">--</td><td th:text="${b.updatedAt}">--</td></tr><tr th:if="${#lists.isEmpty(baselines)}"><td colspan="7">--</td></tr></tbody></table></div></section>
 </main>
+<section class="container pb-4"><div class="card p-3"><h2>热度基准</h2><table class="table"><thead><tr><th>源 ID</th><th>样本</th><th>p50</th><th>p90</th><th>p99</th><th>更新时间</th></tr></thead><tbody><tr th:each="b : ${baselines}"><td th:text="${b.sourceId}">--</td><td th:text="${b.sampleCount}">--</td><td th:text="${b.p50 == null ? '--' : b.p50}">--</td><td th:text="${b.p90 == null ? '--' : b.p90}">--</td><td th:text="${b.p99 == null ? '--' : b.p99}">--</td><td th:text="${b.updatedAt}">--</td></tr><tr th:if="${#lists.isEmpty(baselines)}"><td colspan="6">--</td></tr></tbody></table></div></section>
 <script>
 function readXsrf() {
   const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);

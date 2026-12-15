@@ -43,4 +43,6 @@ public interface OpRawItemRepository extends JpaRepository<OpRawItem, Long> {
     @Modifying
     @Query("delete from OpRawItem i where i.fetchedAt < :cutoff")
     int deleteOlderThan(LocalDateTime cutoff);
+    @Query("select i from OpRawItem i where i.hotScore is null and i.hotValue is not null and i.id > :after order by i.id")
+    List<OpRawItem> findUnscoredHotAfter(Long after, org.springframework.data.domain.Pageable page);
 }
