@@ -45,7 +45,7 @@ public class TopicMerger {
             topic.firstSeenAt = item.fetchedAt;
             topic.createdAt = item.fetchedAt;
             topic.status = "active";
-            topic.sourceCount = 0;
+            topic.sourceCount = 1;   // a brand-new topic has exactly one contributing source
             topic.itemCount = 0;
         }
         topic.lastSeenAt = item.fetchedAt == null ? LocalDateTime.now() : item.fetchedAt;

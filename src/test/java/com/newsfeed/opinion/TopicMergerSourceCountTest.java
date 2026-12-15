@@ -91,6 +91,32 @@ class TopicMergerSourceCountTest {
                 "a second distinct source must bring sourceCount from 1 to 2");
     }
 
+    /**
+     * A brand-new topic must start with sourceCount = 1, not 0.
+     *
+     * The merge sets sourceCount=0 in the isNew branch and then skips the recount because
+     * topic.id is still null at that point (it is assigned by the save). Nothing backfills it,
+     * so single-item topics showed 「0 个来源」 in production.
+     */
+    @Test
+    void brandNewTopicStartsAtOneSource() {
+        OpTopicRepository topics = mock(OpTopicRepository.class);
+        when(topics.findByContentHash(any())).thenReturn(java.util.Optional.empty());
+        when(topics.findByOrderByLastSeenAtDesc(any())).thenReturn(java.util.List.of());
+        when(topics.saveAndFlush(any(OpTopic.class))).thenAnswer(inv -> {
+            OpTopic t = inv.getArgument(0);
+            t.id = 99L;
+            return t;
+        });
+
+        TopicMerger merger = new TopicMerger(topics, null, null, null);
+        TopicMerger.Result result = merger.merge(item(5L, "全新话题", null, null));
+
+        assertTrue(result.isNew(), "first sighting of this contentHash must create a new topic");
+        assertEquals(1, result.topic().sourceCount,
+                "a brand-new topic must report 1 contributing source, not 0");
+    }
+
     /** hotScore aggregation: current = latest item's score, peak = max ever seen. */
     @Test
     void hotScoreAggregatesCurrentAndPeak() {
