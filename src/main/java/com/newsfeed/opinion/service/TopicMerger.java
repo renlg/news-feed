@@ -7,12 +7,17 @@ import java.time.LocalDateTime;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @Component
 public class TopicMerger {
     public record Result(OpTopic topic, boolean isNew) {}
     private final OpTopicRepository repository;
-    public TopicMerger(OpTopicRepository repository) { this.repository = repository; }
+    private final TopicPersistenceService persistence;
+    @Autowired
+    public TopicMerger(OpTopicRepository repository, TopicPersistenceService persistence) { this.repository = repository; this.persistence = persistence; }
+    public TopicMerger(OpTopicRepository repository) { this(repository, new TopicPersistenceService(repository)); }
 
     public Result merge(OpRawItem item) {
         OpTopic topic = repository.findByContentHash(item.contentHash).orElse(null);
@@ -40,7 +45,11 @@ public class TopicMerger {
         topic.lastSeenAt = item.fetchedAt == null ? LocalDateTime.now() : item.fetchedAt;
         topic.itemCount = (topic.itemCount == null ? 0 : topic.itemCount) + 1;
         topic.peakHotValue = max(topic.peakHotValue, item.hotValue);
-        return new Result(repository.save(topic), isNew);
+        try {
+            return new Result(persistence.upsertByContentHash(topic), isNew);
+        } catch (DataIntegrityViolationException e) {
+            return new Result(persistence.reloadByContentHash(item.contentHash), false);
+        }
     }
 
     private Long max(Long left, Long right) {
