@@ -98,6 +98,13 @@ body{background:#12161d}
 
   <div class="section-title">最近采集</div>
   <div class="card p-3">
+    <div class="d-flex justify-content-end align-items-center mb-3">
+      <label for="batchPageSize" class="form-label form-label-sm mb-0 me-2">每页</label>
+      <select class="form-select form-select-sm" id="batchPageSize" name="size" style="width: auto;">
+        <option value="10">10</option><option value="20" selected>20</option>
+        <option value="25">25</option><option value="50">50</option><option value="100">100</option>
+      </select>
+    </div>
     <table class="table table-hover mb-0">
       <thead>
       <tr>
@@ -105,28 +112,52 @@ body{background:#12161d}
         <th class="text-end">新增</th><th class="text-end">耗时(ms)</th><th>开始时间</th>
       </tr>
       </thead>
-      <tbody>
-      <tr th:each="batch : ${lastBatches}">
-        <td th:text="${batch.sourceId}">0</td>
-        <td>
-          <span class="badge text-bg-success" th:if="${batch.status == 'success'}">成功</span>
-          <span class="badge text-bg-danger" th:if="${batch.status == 'failed'}">失败</span>
-          <span class="badge text-bg-warning" th:if="${batch.status == 'running'}">采集中</span>
-          <span class="badge text-bg-secondary"
-                th:if="${batch.status != 'success' and batch.status != 'failed' and batch.status != 'running'}"
-                th:text="${batch.status}">其他</span>
-        </td>
-        <td class="text-end" th:text="${batch.itemCount}">0</td>
-        <td class="text-end" th:text="${batch.newCount}">0</td>
-        <td class="text-end" th:text="${batch.durationMs}">0</td>
-        <td th:text="${batch.startedAt}">时间</td>
-      </tr>
-      <tr th:if="${#lists.isEmpty(lastBatches)}">
-        <td colspan="6" class="text-secondary">暂无采集记录</td>
-      </tr>
-      </tbody>
+      <tbody id="batchTableBody"></tbody>
     </table>
+    <div id="batchPagination"></div>
   </div>
 </main>
+<script src="/js/ajax-pagination.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var state = new URLSearchParams(window.location.search);
+  var pageSize = state.get('size') || '20';
+  var initialPage = Math.max(0, parseInt(state.get('page'), 10) || 0);
+  var sizeSelect = document.getElementById('batchPageSize');
+  var body = document.getElementById('batchTableBody');
+  var pager = document.getElementById('batchPagination');
+  if (!['10', '20', '25', '50', '100'].includes(pageSize)) pageSize = '20';
+  sizeSelect.value = pageSize;
+
+  function badge(status) {
+    var labels = {success: '成功', failed: '失败', running: '采集中', no_change: '无更新'};
+    var classes = {success: 'text-bg-success', failed: 'text-bg-danger', running: 'text-bg-warning'};
+    return AjaxPagination.element('span', 'badge ' + (classes[status] || 'text-bg-secondary'), labels[status] || status);
+  }
+  function renderBatch(batch) {
+    var row = document.createElement('tr');
+    row.insertCell().textContent = batch.sourceId;
+    row.insertCell().appendChild(badge(batch.status));
+    var itemCount = row.insertCell(); itemCount.className = 'text-end'; itemCount.textContent = batch.itemCount == null ? '' : batch.itemCount;
+    var newCount = row.insertCell(); newCount.className = 'text-end'; newCount.textContent = batch.newCount == null ? '' : batch.newCount;
+    var duration = row.insertCell(); duration.className = 'text-end'; duration.textContent = batch.durationMs == null ? '' : batch.durationMs;
+    row.insertCell().textContent = AjaxPagination.dateTime(batch.startedAt);
+    return row;
+  }
+  function loadBatches(page) {
+    state.set('page', String(page)); state.set('size', pageSize);
+    AjaxPagination.request('/api/opinion/batches', state).then(function (data) {
+      state.set('page', String(data.number)); pageSize = String(data.size); sizeSelect.value = pageSize;
+      body.replaceChildren();
+      if (data.content.length) data.content.forEach(function (batch) { body.appendChild(renderBatch(batch)); });
+      else { var row = document.createElement('tr'); var cell = row.insertCell(); cell.colSpan = 6; cell.className = 'text-secondary'; cell.textContent = '暂无采集记录'; body.appendChild(row); }
+      pager.replaceChildren(AjaxPagination.pagination(data, loadBatches, {rangeOnlyWhenPaginated: true}));
+      history.replaceState(null, '', '/opinion?' + state.toString());
+    }).catch(function (error) { window.alert(error.message); });
+  }
+  sizeSelect.addEventListener('change', function () { pageSize = sizeSelect.value; loadBatches(0); });
+  loadBatches(initialPage);
+});
+</script>
 </body>
 </html>

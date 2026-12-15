@@ -25,7 +25,13 @@ public class OpinionQueryService {
         return Map.of("todayNew", todayNew, "todayHits", hits.countByHitAtBetween(start, end),
                 "hotTopics", topics.findTop10ByStatusOrderByPeakHotValueDesc("active"),
                 "openAlerts", alerts.countByStatus("open"), "sourceCount", sources.count(),
-                "recentAlerts", alerts.findTop10ByOrderByCreatedAtDesc(), "lastBatches", batches.findAll());
+                "recentAlerts", alerts.findTop10ByOrderByCreatedAtDesc(), "lastBatches", batchPage(0, 20).getContent());
+    }
+    public Page<OpFetchBatch> batchPage(int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = size < 1 ? 20 : Math.min(size, 100);
+        return batches.findAllByOrderByStartedAtDesc(
+                PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "startedAt")));
     }
     public Page<OpTopic> topicPage(int page, int size) { return topics.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "lastSeenAt"))); }
     public Map<String,Object> detail(Long id) {

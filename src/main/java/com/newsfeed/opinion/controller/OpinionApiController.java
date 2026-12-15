@@ -5,6 +5,7 @@ import com.newsfeed.opinion.model.*; import com.newsfeed.opinion.repository.*; i
  public OpinionApiController(OpinionQueryService q,OpAlertRepository a,OpKeywordRepository k,OpSourceRepository s,FeedSourceRepository f,FeedFetchWorker w,com.newsfeed.opinion.repository.OpFetchBatchRepository b){query=q;alerts=a;keywords=k;sources=s;feeds=f;worker=w;batches=b;}
  @GetMapping("/overview") public Object overview(){return query.overview();}
  @GetMapping("/topics") public Object topics(@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size){return query.topicPage(page,size);}
+ @GetMapping("/batches") public Object batchList(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){return query.batchPage(page,size);}
  @GetMapping("/topics/{id}") public Object detail(@PathVariable Long id){return query.detail(id);}
  @GetMapping("/alerts") public Object alertList(@RequestParam(defaultValue="open")String status){return alerts.findByStatusOrderByCreatedAtDesc(status);}
  @PostMapping("/alerts/{id}/{action}") public Object alertAction(@PathVariable Long id,@PathVariable String action){OpAlert a=alerts.findById(id).orElseThrow();a.status=action.equals("ack")?"acked":action.equals("ignore")?"ignored":"closed";return alerts.save(a);}
