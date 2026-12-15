@@ -8,7 +8,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 
 @Component
 public class TopicMerger {
@@ -17,7 +16,7 @@ public class TopicMerger {
     private final TopicPersistenceService persistence;
     @Autowired
     public TopicMerger(OpTopicRepository repository, TopicPersistenceService persistence) { this.repository = repository; this.persistence = persistence; }
-    public TopicMerger(OpTopicRepository repository) { this(repository, new TopicPersistenceService(repository)); }
+    public TopicMerger(OpTopicRepository repository) { this.repository = repository; this.persistence = null; }
 
     public Result merge(OpRawItem item) {
         OpTopic topic = repository.findByContentHash(item.contentHash).orElse(null);
@@ -45,11 +44,8 @@ public class TopicMerger {
         topic.lastSeenAt = item.fetchedAt == null ? LocalDateTime.now() : item.fetchedAt;
         topic.itemCount = (topic.itemCount == null ? 0 : topic.itemCount) + 1;
         topic.peakHotValue = max(topic.peakHotValue, item.hotValue);
-        try {
-            return new Result(persistence.upsertByContentHash(topic), isNew);
-        } catch (DataIntegrityViolationException e) {
-            return new Result(persistence.reloadByContentHash(item.contentHash), false);
-        }
+        return new Result(persistence == null ? repository.saveAndFlush(topic)
+                : persistence.upsertByContentHash(topic), isNew);
     }
 
     private Long max(Long left, Long right) {
