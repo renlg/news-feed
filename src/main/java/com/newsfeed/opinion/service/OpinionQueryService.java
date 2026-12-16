@@ -23,7 +23,7 @@ public class OpinionQueryService {
         int todayNew = batches.findAll().stream().filter(b -> b.finishedAt != null && !b.finishedAt.isBefore(start) && b.finishedAt.isBefore(end))
                 .mapToInt(b -> b.newCount == null ? 0 : b.newCount).sum();
         return Map.of("todayNew", todayNew, "todayHits", hits.countByHitAtBetween(start, end),
-                "hotTopics", topics.findTop10ByStatusOrderByPeakHotValueDesc("active"),
+                "hotTopics", topics.findHotTopics("active", PageRequest.of(0, 10)),
                 "openAlerts", alerts.countByStatus("open"), "sourceCount", sources.count(),
                 "recentAlerts", alerts.findTop10ByOrderByCreatedAtDesc(), "lastBatches", batchPage(0, 20).getContent());
     }

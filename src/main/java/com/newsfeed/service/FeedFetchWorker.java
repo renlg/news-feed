@@ -126,6 +126,10 @@ public class FeedFetchWorker {
                 }
                 log.error("Error processing feed '{}': {}", source.getName(), e.getMessage(), e);
                 fetchLogService.logFailure(source.getId(), source.getName(), e.getMessage());
+                // Still stamp the attempt: without this, isDue() sees lastFetchedAt==null and
+                // retries every 60s forever when a source fails (e.g. upstream 403). The
+                // configured interval (15/60 min) must apply to failures too.
+                feedSourceService.updateLastFetchedAt(source.getId());
             }
         } finally {
             feedFetchService.unmarkFetching(source.getId());
