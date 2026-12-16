@@ -26,12 +26,15 @@ public interface OpRawItemRepository extends JpaRepository<OpRawItem, Long> {
         String getTitle();
         String getUrl();
         Long getHotValue();
+        /** Normalised 0-100 heat; must be selected below or the detail template
+         *  (item.hotScore) throws a SpringEL evaluation error -> HTTP 500. */
+        Integer getHotScore();
         Integer getRank();
         LocalDateTime getFetchedAt();
     }
 
     @Query("select s.platform as platform, s.displayName as displayName, i.title as title, i.url as url, "
-            + "i.hotValue as hotValue, i.rank as rank, i.fetchedAt as fetchedAt "
+            + "i.hotValue as hotValue, i.hotScore as hotScore, i.rank as rank, i.fetchedAt as fetchedAt "
             + "from OpTopicItem ti join OpRawItem i on i.id = ti.id.rawItemId join OpSource s on s.id = i.sourceId "
             + "where ti.id.topicId = :topicId order by i.fetchedAt desc")
     List<TopicItemView> findTopicItems(Long topicId);
