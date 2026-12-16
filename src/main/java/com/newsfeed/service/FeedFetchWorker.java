@@ -21,6 +21,18 @@ import java.io.IOException;
 @Service
 public class FeedFetchWorker {
 
+    /**
+     * Serialises opinion ingestion across fetch threads.
+     *
+     * Why a lock HERE and not inside TopicPersistenceService: a lock placed inside a
+     * @Transactional method is released before Spring commits, so two threads can both
+     * pass the check-then-insert and hit
+     * "Unique index or primary key violation: UK_OP_TOPIC_HASH". Holding it in the
+     * caller means it spans the entire ingestItems() transaction INCLUDING its commit.
+     * Not REQUIRES_NEW: that reintroduces the H2 nested-connection self-deadlock.
+     */
+    private static final Object INGEST_LOCK = new Object();
+
     private final FeedSourceService feedSourceService;
     private final ArticleService articleService;
     private final List<FeedParser> feedParsers;
@@ -82,7 +94,9 @@ public class FeedFetchWorker {
                         && parser instanceof JsonFeedParser jsonParser) {
                     var items = jsonParser.parseItems(source.getUrl(), source);
                     opinionBatch.itemCount = items.size();
-                    opinionIngestService.ingestItems(opinionBatch, source, items);
+                    synchronized (INGEST_LOCK) {
+                        opinionIngestService.ingestItems(opinionBatch, source, items);
+                    }
                     var batch = opinionIngestService.finish(opinionBatch, opinionBatch.newCount);
                     feedSourceService.updateLastFetchedAt(source.getId());
                     fetchLogService.logSuccess(source.getId(), source.getName(), batch.newCount);
@@ -92,7 +106,9 @@ public class FeedFetchWorker {
                 if (opinion) {
                     var items = opinionIngestService.convertArticles(articles);
                     opinionBatch.itemCount = items.size();
-                    opinionIngestService.ingestItems(opinionBatch, source, items);
+                    synchronized (INGEST_LOCK) {
+                        opinionIngestService.ingestItems(opinionBatch, source, items);
+                    }
                     var batch = opinionIngestService.finish(opinionBatch, opinionBatch.newCount);
                     feedSourceService.updateLastFetchedAt(source.getId());
                     fetchLogService.logSuccess(source.getId(), source.getName(), batch.newCount);

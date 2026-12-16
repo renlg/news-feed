@@ -4,63 +4,50 @@ import com.newsfeed.opinion.model.OpTopic;
 import com.newsfeed.opinion.repository.OpTopicRepository;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Topic persistence.
+ *
+ * NOTE on concurrency: two sources fetching at the same time (微博热搜 + 微博榜单) used to
+ * insert the same contentHash concurrently and blow up with
+ * "Unique index or primary key violation: UK_OP_TOPIC_HASH". The insert path therefore
+ * must run inside a single globally serialised ingest (see
+ * FeedFetchWorker#INGEST_LOCK) — a lock held INSIDE this @Transactional method is
+ * useless, because Spring commits only after the method returns and the lock is already
+ * released by then. Retrying after a violation in the same transaction is equally
+ * useless: Hibernate poisons the session ("don't flush the Session after an exception
+ * occurs"). Serialising outside the transaction is the fix; REQUIRES_NEW was rejected
+ * because it re-introduces the H2 nested-connection self-deadlock.
+ */
 @Service
 public class TopicPersistenceService {
     private static final int STRIPES = 64;
 
     private final OpTopicRepository repository;
-    private final TransactionTemplate tx;
     private final Object[] locks = new Object[STRIPES];
 
-    public TopicPersistenceService(OpTopicRepository repository,
-                                   PlatformTransactionManager txManager) {
+    public TopicPersistenceService(OpTopicRepository repository) {
         this.repository = repository;
-        this.tx = new TransactionTemplate(txManager);
         for (int i = 0; i < locks.length; i++) locks[i] = new Object();
     }
 
-    /**
-     * Insert-or-merge keyed on contentHash.
-     *
-     * The stripe lock MUST be held across the whole transaction INCLUDING THE COMMIT.
-     * A plain @Transactional method returns (and releases a synchronized block) before
-     * Spring commits, so two concurrent sources could both fail to see each other's row
-     * and both attempt an INSERT -> "Unique index or primary key violation" on
-     * UK_OP_TOPIC_HASH. Driving the transaction with TransactionTemplate keeps the
-     * commit inside the lock. A retry covers the case where another process inserted
-     * the same hash between our SELECT and INSERT.
-     */
+    @Transactional
     public OpTopic upsertByContentHash(OpTopic candidate) {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(candidate.contentHash, "candidate.contentHash");
         synchronized (lockFor(candidate.contentHash)) {
-            try {
-                return requireId(tx.execute(status -> upsertInTx(candidate)));
-            } catch (DataIntegrityViolationException duplicate) {
-                // Another writer won the race: reload and merge instead of failing the batch.
-                return requireId(tx.execute(status -> upsertInTx(candidate)));
-            }
+            Optional<OpTopic> existing = repository.findByContentHash(candidate.contentHash);
+            return requireId(existing.map(value -> merge(value, candidate))
+                    .orElseGet(() -> repository.saveAndFlush(candidate)));
         }
-    }
-
-    private OpTopic upsertInTx(OpTopic candidate) {
-        Optional<OpTopic> existing = repository.findByContentHash(candidate.contentHash);
-        if (existing.isPresent()) {
-            return merge(existing.get(), candidate);
-        }
-        return repository.saveAndFlush(candidate);
     }
 
     @Transactional
     public OpTopic reloadByContentHash(String contentHash) {
         OpTopic existing = repository.findByContentHash(contentHash).orElseThrow();
-            existing.itemCount = (existing.itemCount == null ? 0 : existing.itemCount) + 1;
+        existing.itemCount = (existing.itemCount == null ? 0 : existing.itemCount) + 1;
         return requireId(repository.saveAndFlush(existing));
     }
 
@@ -82,8 +69,9 @@ public class TopicPersistenceService {
                 || candidate.peakHotValue > existing.peakHotValue)) {
             existing.peakHotValue = candidate.peakHotValue;
         }
-        // The candidate is a freshly-built (unpersisted) topic when it lost the race;
-        // carry its hot-score fields over so they are not silently dropped.
+        // The candidate is a freshly-built (unpersisted) topic when the merge happens
+        // right after a create attempt: carry its hot-score fields over, otherwise the
+        // first sighting's score would be dropped.
         if (candidate.id == null) {
             if (candidate.currentHotScore != null) existing.currentHotScore = candidate.currentHotScore;
             if (candidate.peakHotScore != null && (existing.peakHotScore == null

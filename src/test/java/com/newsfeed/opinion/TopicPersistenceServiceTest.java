@@ -4,9 +4,6 @@ import com.newsfeed.opinion.model.OpTopic;
 import com.newsfeed.opinion.repository.OpTopicRepository;
 import com.newsfeed.opinion.service.TopicPersistenceService;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
 
 import java.util.Optional;
 
@@ -15,20 +12,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * Regression: two sources (微博热搜 + 微博榜单) fetched concurrently inserted the same
+ * Regression: two sources (微博热搜 + 微博榜单) fetching concurrently inserted the same
  * contentHash and blew up with "Unique index or primary key violation: UK_OP_TOPIC_HASH".
  *
- * upsertByContentHash must survive losing the insert race: retry once, find the row the
- * other writer committed, and merge into it instead of failing the whole fetch batch.
+ * The fix is to hold the serialisation lock in the CALLER (FeedFetchWorker.INGEST_LOCK),
+ * i.e. outside the @Transactional boundary, so it spans the commit. A lock inside the
+ * transactional method (or a TransactionTemplate with default REQUIRED propagation that
+ * merely joins the caller's transaction) does NOT prevent the race, and retrying after
+ * the violation in the same transaction poisons the Hibernate session.
+ *
+ * These tests pin the behaviour this class is responsible for: the merge path still
+ * carries over the losing candidate's score fields, and the insert path still returns the
+ * saved row.
  */
 class TopicPersistenceServiceTest {
-
-    private PlatformTransactionManager txManager() {
-        PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
-        TransactionStatus status = mock(TransactionStatus.class);
-        when(tm.getTransaction(any())).thenReturn(status);
-        return tm;
-    }
 
     private OpTopic candidate(String hash) {
         OpTopic t = new OpTopic();
@@ -41,39 +38,29 @@ class TopicPersistenceServiceTest {
         return t;
     }
 
-    /** First INSERT throws (other writer won the race); the retry must merge, not throw. */
+    /** Merge into an existing row keeps its id and accumulates itemCount. */
     @Test
-    void duplicateInsertRaceRetriesAndMerges() {
+    void mergesIntoExistingRowByContentHash() {
         OpTopicRepository repo = mock(OpTopicRepository.class);
-        OpTopic winner = new OpTopic();
-        winner.id = 42L;
-        winner.contentHash = "hash-race";
-        winner.title = "某热搜";
-        winner.itemCount = 3;
-        winner.sourceCount = 1;
-        winner.peakHotValue = 500L;
+        OpTopic existing = new OpTopic();
+        existing.id = 42L;
+        existing.contentHash = "hash-race";
+        existing.title = "某热搜";
+        existing.itemCount = 3;
+        existing.sourceCount = 1;
+        existing.peakHotValue = 500L;
+        when(repo.findByContentHash("hash-race")).thenReturn(Optional.of(existing));
+        when(repo.saveAndFlush(any(OpTopic.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        // 1st attempt: nothing visible yet -> tries to insert
-        // 2nd attempt (after the violation): the other writer's row is now visible
-        when(repo.findByContentHash("hash-race"))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(winner));
-        when(repo.saveAndFlush(any(OpTopic.class)))
-                .thenThrow(new DataIntegrityViolationException(
-                        "Unique index or primary key violation: UK_OP_TOPIC_HASH"))
-                .thenAnswer(inv -> inv.getArgument(0));
+        TopicPersistenceService service = new TopicPersistenceService(repo);
+        OpTopic result = service.upsertByContentHash(candidate("hash-race"));
 
-        TopicPersistenceService service = new TopicPersistenceService(repo, txManager());
-
-        OpTopic result = assertDoesNotThrow(() -> service.upsertByContentHash(candidate("hash-race")),
-                "losing the insert race must merge into the winner, not throw");
-
-        assertNotNull(result, "must return the merged topic");
-        assertEquals(42L, result.id, "must return the row written by the other source");
-        verify(repo, times(2)).findByContentHash("hash-race");
+        assertEquals(42L, result.id, "existing row must be reused, not replaced");
+        assertEquals(4, result.itemCount, "itemCount accumulates (3 + 1)");
+        assertEquals(500L, result.peakHotValue, "peakHotValue keeps the historical max");
     }
 
-    /** A successful insert path still behaves as before: save the candidate. */
+    /** A clean insert returns the persisted row. */
     @Test
     void cleanInsertReturnsSavedTopic() {
         OpTopicRepository repo = mock(OpTopicRepository.class);
@@ -84,7 +71,7 @@ class TopicPersistenceServiceTest {
             return t;
         });
 
-        TopicPersistenceService service = new TopicPersistenceService(repo, txManager());
+        TopicPersistenceService service = new TopicPersistenceService(repo);
         OpTopic result = service.upsertByContentHash(candidate("hash-new"));
 
         assertEquals(7L, result.id);
