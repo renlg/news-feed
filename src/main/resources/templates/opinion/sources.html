@@ -37,7 +37,7 @@ body{background:#12161d}
       <tr>
         <th>源名</th><th>平台</th><th>类型</th><th>状态</th>
         <th class="text-end">最近条数</th><th class="text-end">最近新增</th>
-        <th>最近采集</th><th>错误信息</th><th class="text-end">操作</th>
+        <th>最近采集</th><th>连续失败</th><th>最后成功</th><th>错误信息</th><th class="text-end">操作</th>
       </tr>
       </thead>
       <tbody>
@@ -59,6 +59,8 @@ body{background:#12161d}
         <td>
           <span th:text="${row.lastBatch != null ? row.lastBatch.startedAt : '-'}">时间</span>
         </td>
+        <td><span th:classappend="${row.failCount >= 3 ? 'badge text-bg-danger' : ''}" th:text="${row.failCount}">0</span></td>
+        <td th:text="${row.lastSuccessAt == null ? '-' : row.lastSuccessAt}">-</td>
         <td class="text-secondary">
           <span th:text="${row.lastBatch != null and row.lastBatch.errorMessage != null
                           ? #strings.abbreviate(row.lastBatch.errorMessage, 60) : ''}"></span>
@@ -70,7 +72,7 @@ body{background:#12161d}
         </td>
       </tr>
       <tr th:if="${#lists.isEmpty(sources)}">
-        <td colspan="9" class="text-secondary">暂无监控源</td>
+        <td colspan="11" class="text-secondary">暂无监控源</td>
       </tr>
       </tbody>
     </table>

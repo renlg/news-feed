@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class OpinionIngestService {
@@ -27,16 +28,26 @@ public class OpinionIngestService {
     private final AlertRuleEngine rules;
     private final SimHashService simHashes;
     private final HotScoreNormalizer normalizer;
+    private final OpSyncCursorRepository cursors;
 
     public OpinionIngestService(OpSourceRepository sources, OpFetchBatchRepository batches, OpRawItemRepository rawItems,
             OpKeywordRepository keywords, OpHitRepository hits, OpMetricSnapshotRepository metrics,
             OpAlertRepository alerts, OpTopicItemRepository topicItems, KeywordMatcher matcher,
             TopicMerger merger, AlertRuleEngine rules, SimHashService simHashes, HotScoreNormalizer normalizer) {
+        this(sources,batches,rawItems,keywords,hits,metrics,alerts,topicItems,matcher,merger,rules,simHashes,normalizer,null);
+    }
+    @Autowired
+    public OpinionIngestService(OpSourceRepository sources, OpFetchBatchRepository batches, OpRawItemRepository rawItems,
+            OpKeywordRepository keywords, OpHitRepository hits, OpMetricSnapshotRepository metrics,
+            OpAlertRepository alerts, OpTopicItemRepository topicItems, KeywordMatcher matcher,
+            TopicMerger merger, AlertRuleEngine rules, SimHashService simHashes, HotScoreNormalizer normalizer,
+            OpSyncCursorRepository cursors) {
         this.sources = sources; this.batches = batches; this.rawItems = rawItems; this.keywords = keywords;
         this.hits = hits; this.metrics = metrics; this.alerts = alerts; this.topicItems = topicItems;
         this.matcher = matcher; this.merger = merger; this.rules = rules;
         this.simHashes = simHashes;
         this.normalizer = normalizer;
+        this.cursors = cursors;
     }
 
     @Transactional
@@ -102,7 +113,11 @@ public class OpinionIngestService {
         batch.status = newCount > 0 ? "success" : "no_change";
         batch.finishedAt = LocalDateTime.now();
         batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
-        return batches.save(batch);
+        OpFetchBatch saved = batches.save(batch);
+        // 只有 success 才清零 failCount；no_change 不算失败但也不算成功恢复
+        if ("success".equals(saved.status)) syncSuccess(saved);
+        else syncNeutral(saved);
+        return saved;
     }
 
     @Transactional
@@ -111,7 +126,7 @@ public class OpinionIngestService {
         batch.finishedAt = LocalDateTime.now();
         batch.errorMessage = error.getMessage();
         batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
-        batches.save(batch);
+        batches.save(batch); syncFailure(batch);
     }
 
     @Transactional
@@ -120,8 +135,12 @@ public class OpinionIngestService {
         batch.finishedAt = LocalDateTime.now();
         batch.errorMessage = error.getMessage();
         batch.durationMs = java.time.Duration.between(batch.startedAt, batch.finishedAt).toMillis();
-        batches.save(batch);
+        batches.save(batch); syncNeutral(batch);
     }
+    private OpSyncCursor cursor(Long id) { OpSyncCursor c=cursors.findById(id).orElseGet(()->{OpSyncCursor x=new OpSyncCursor();x.sourceId=id;return x;}); return c; }
+    private void syncSuccess(OpFetchBatch b) { if(cursors==null)return; OpSyncCursor c=cursor(b.sourceId);c.failCount=0;c.lastFetchedAt=b.finishedAt;c.lastSuccessBatchId=b.id;c.circuitOpenUntil=null;cursors.save(c); }
+    private void syncNeutral(OpFetchBatch b) { if(cursors==null)return; OpSyncCursor c=cursor(b.sourceId);c.lastFetchedAt=b.finishedAt;cursors.save(c); }
+    private void syncFailure(OpFetchBatch b) { if(cursors==null)return; OpSyncCursor c=cursor(b.sourceId);c.failCount=(c.failCount==null?0:c.failCount)+1;c.lastFetchedAt=b.finishedAt;cursors.save(c);if(c.failCount==3){OpSource s=sources.findById(b.sourceId).orElse(null);AlertRuleEngine.Rule r=rules.sourceUnhealthy(c.failCount);if(s!=null&&r!=null){String e=java.util.Objects.toString(b.errorMessage,"");OpAlert a=new OpAlert();a.level=r.level();a.ruleCode=r.code();a.title="源异常："+s.displayName;a.detail="sourceId="+b.sourceId+", failCount="+c.failCount+", error="+e.substring(0,Math.min(200,e.length()));a.topicId=null;a.createdAt=b.finishedAt;a.status="open";a.dedupKey=rules.dedupKey(r.code(),b.sourceId,b.finishedAt);if(!alerts.existsByDedupKey(a.dedupKey))alerts.save(a);}} }
 
     public List<JsonFeedItem> convertArticles(List<Article> articles) {
         return articles.stream().map(a -> new JsonFeedItem(null, a.getTitle(), a.getLink(),

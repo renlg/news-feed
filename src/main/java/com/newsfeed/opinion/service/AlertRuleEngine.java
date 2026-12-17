@@ -13,6 +13,7 @@ public class AlertRuleEngine {
     public Rule rankTop3(OpRawItem item, boolean hit) { return hit && item.rank != null && item.rank <= 3 ? new Rule("hot_rank_top3", "warning", "rank=" + item.rank) : null; }
     public Rule growth2x(Long previous, Long current) { return previous != null && current != null && previous > 0 && current >= previous * 2 ? new Rule("hot_growth_2x", "warning", current + " vs " + previous) : null; }
     public Rule crossSource3(int sourceCount) { return sourceCount >= 3 ? new Rule("cross_source_3", "warning", "sources=" + sourceCount) : null; }
+    public Rule sourceUnhealthy(long failCount) { return failCount >= 3 ? new Rule("source_unhealthy", "warning", "failCount=" + failCount) : null; }
     public String dedupKey(String ruleCode, Long topicId, LocalDateTime now) {
         long hour = now.toEpochSecond(ZoneOffset.UTC) / 3600;
         return sha256(ruleCode + topicId + hour);

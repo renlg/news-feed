@@ -63,6 +63,14 @@ body{background:#12161d}
       </div>
     </div>
   </div>
+  <div class="card p-3 mb-2" th:if="${summaryText != null}">
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <span class="text-secondary small">AI 摘要</span>
+      <span class="badge" th:classappend="${summarySentiment == 'positive' ? 'text-bg-success' : (summarySentiment == 'negative' ? 'text-bg-danger' : 'text-bg-secondary')}"
+            th:text="${summarySentiment == 'positive' ? '正面' : (summarySentiment == 'negative' ? '负面' : '中性')}">中性</span>
+    </div>
+    <div th:text="${summaryText}">摘要</div>
+  </div>
 
   <div class="section-title">原始条目</div>
   <div class="card p-3">

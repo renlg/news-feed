@@ -51,6 +51,11 @@ public class JsonFeedParser implements FeedParser {
             JsonNode list = at(mapper.readTree(json), config.path("listPath").asText());
                 List<JsonFeedItem> result = new ArrayList<>();
                 if (!list.isArray()) return result;
+                // 只有「榜单型」源才可按数组顺序推导 rank：category=hotlist、没配显式 rank 路径、
+                // 且带热度字段。华尔街见闻快讯也是 hotlist 但没有 hotValue，是时序流不是榜单，必须排除。
+                boolean deriveRank = !config.has("rank")
+                        && "hotlist".equalsIgnoreCase(source.getCategory())
+                        && (config.has("hotValue") || config.has("hotValueText"));
                 for (JsonNode item : list) {
                     String content = value(item, config.path("contentText").asText());
                     String title = value(item, config.path("title").asText());
@@ -60,9 +65,12 @@ public class JsonFeedParser implements FeedParser {
                     String link = value(item, config.path("url").asText());
                     if (link == null) link = template(config.path("urlTemplate").asText(null), title, externalId);
                     if (link == null) link = source.getUrl() + "#" + URLEncoder.encode(title, StandardCharsets.UTF_8);
+                    // 跳过的空标题不占名次，只给实际加入结果的条目顺序排名。
+                    Integer rank = integer(value(item, config.path("rank").asText()));
+                    if (deriveRank) rank = result.size() + 1;
                     result.add(new JsonFeedItem(externalId, title, link,
                             value(item, config.path("author").asText()), content,
-                            integer(value(item, config.path("rank").asText())),
+                            rank,
                             hotValue(item, config), value(item, config.path("label").asText()),
                             mapper.writeValueAsString(item), time(value(item, config.path("publishedAtUnix").asText()))));
                 }
