@@ -70,7 +70,7 @@ body{background:#12161d}
           <span class="badge text-bg-secondary" th:if="${alert.status == 'ignored'}">已忽略</span>
           <span class="badge text-bg-secondary" th:if="${alert.status == 'closed'}">已关闭</span>
         </td>
-        <td th:text="${alert.createdAt}">时间</td>
+        <td><span th:text="${alert.createdAt}">时间</span><span class="badge text-bg-info ms-1" th:if="${alert.notifiedAt != null}">已通知</span><div class="small text-secondary" th:if="${alert.resolutionNote != null}" th:text="'备注：' + ${alert.resolutionNote}"></div></td>
         <td class="text-end">
           <button class="btn btn-sm btn-outline-success"
                   th:if="${alert.status == 'open'}"
@@ -80,6 +80,7 @@ body{background:#12161d}
                   th:if="${alert.status == 'open'}"
                   th:attr="data-alert-id=${alert.id},data-alert-action='ignore'"
                   onclick="alertAction(this)">忽略</button>
+          <button class="btn btn-sm btn-outline-info" th:if="${alert.status == 'open'}" th:attr="data-alert-id=${alert.id},data-alert-action='close'" onclick="alertAction(this)">关闭</button>
         </td>
       </tr>
       <tr th:if="${#lists.isEmpty(alerts)}">
@@ -98,9 +99,12 @@ function alertAction(button) {
   const id = button.getAttribute('data-alert-id');
   const action = button.getAttribute('data-alert-action');
   button.disabled = true;
+  // 只有"关闭"才追问备注，确认/忽略不打断操作
+  var note = action === 'close' ? prompt('处理备注（可选）：', '') : '';
   fetch('/api/opinion/alerts/' + id + '/' + action, {
     method: 'POST',
-    headers: { 'X-XSRF-TOKEN': readXsrf() }
+    headers: { 'X-XSRF-TOKEN': readXsrf(), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: note ? 'note=' + encodeURIComponent(note) : ''
   }).then(function (response) {
     if (!response.ok) {
       throw new Error('HTTP ' + response.status);

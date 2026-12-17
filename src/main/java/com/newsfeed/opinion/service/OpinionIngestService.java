@@ -67,6 +67,7 @@ public class OpinionIngestService {
         LocalDateTime now = LocalDateTime.now();
         List<OpRawItem> normalized = items.stream().map(item -> toRaw(source.id, batch.id, item, now)).toList();
         normalizer.normalize(normalized);
+        Map<Long, OpMetricSnapshot> previousByTopic = new HashMap<>();
         for (OpRawItem raw : normalized) {
             if ((raw.externalId != null && rawItems.existsBySourceIdAndExternalId(raw.sourceId, raw.externalId))
                     || rawItems.existsBySourceIdAndContentHash(raw.sourceId, raw.contentHash)) continue;
@@ -77,7 +78,16 @@ public class OpinionIngestService {
                 if (!matcher.matches(keyword, raw.title + " " + Optional.ofNullable(raw.contentText).orElse(""))) continue;
                 OpHit hit = new OpHit(); hit.rawItemId = raw.id; hit.keywordId = keyword.id; hit.matchedText = raw.title; hit.hitAt = now; hits.save(hit);
                 createAlert(rules.keywordNegative(keyword), merged.topic(), raw, keyword, now);
-                createAlert(rules.rankTop3(raw, true), merged.topic(), raw, keyword, now);
+            }
+            createAlert(rules.rankTop3(raw, true), merged.topic(), raw, null, now);
+            int sourceCount = merged.topic().sourceCount == null ? 1 : merged.topic().sourceCount;
+            createAlert(rules.crossSource3(sourceCount), merged.topic(), raw, null, now);
+            if (raw.hotScore != null) {
+                // 缓存批次开始前的快照，避免同批次同 topic 的 raw 互相比较。
+                OpMetricSnapshot previous = previousByTopic.computeIfAbsent(merged.topic().id,
+                        id -> metrics.findTopByTargetTypeAndTargetIdAndMetricAndCapturedAtLessThanOrderByCapturedAtDesc("topic", id, "hot_score", now));
+                if (previous != null && previous.capturedAt != null && java.time.Duration.between(previous.capturedAt, now).toHours() <= 24)
+                    createAlert(rules.growth2x(previous.value.longValue(), raw.hotScore.longValue()), merged.topic(), raw, null, now);
             }
             metric(merged.topic().id, "hot_value", raw.hotValue, now);
             metric(merged.topic().id, "hot_score", raw.hotScore == null ? null : raw.hotScore.longValue(), now);
@@ -122,6 +132,6 @@ public class OpinionIngestService {
         OpRawItem raw = new OpRawItem(); raw.sourceId = sourceId; raw.batchId = batchId; raw.externalId = item.externalId(); raw.title = item.title(); raw.url = item.url(); raw.author = item.author(); raw.contentText = item.contentText(); raw.rank = item.rank(); raw.hotValue = item.hotValue(); raw.label = item.label(); raw.extraJson = item.extraJson(); raw.publishedAt = item.publishedAt(); raw.fetchedAt = now; raw.contentHash = sha256(item.title().trim().toLowerCase(Locale.ROOT)); raw.simhash = simHashes.hash(item.title()); return raw;
     }
     private void metric(Long id, String name, Long value, LocalDateTime at) { if (value == null) return; OpMetricSnapshot m = new OpMetricSnapshot(); m.targetType = "topic"; m.targetId = id; m.metric = name; m.value = java.math.BigDecimal.valueOf(value); m.capturedAt = at; metrics.save(m); }
-    private void createAlert(AlertRuleEngine.Rule rule, OpTopic topic, OpRawItem raw, OpKeyword keyword, LocalDateTime now) { if (rule == null) return; String key = rules.dedupKey(rule.code(), topic.id, now); if (alerts.existsByDedupKey(key)) return; OpAlert alert = new OpAlert(); alert.topicId = topic.id; alert.rawItemId = raw.id; alert.keywordId = keyword.id; alert.level = rule.level(); alert.ruleCode = rule.code(); alert.title = raw.title; alert.detail = rule.detail(); alert.createdAt = now; alert.status = "open"; alert.dedupKey = key; alerts.save(alert); }
+    private void createAlert(AlertRuleEngine.Rule rule, OpTopic topic, OpRawItem raw, OpKeyword keyword, LocalDateTime now) { if (rule == null) return; String key = rules.dedupKey(rule.code(), topic.id, now); if (alerts.existsByDedupKey(key)) return; OpAlert alert = new OpAlert(); alert.topicId = topic.id; alert.rawItemId = raw.id; alert.keywordId = keyword == null ? null : keyword.id; alert.level = rule.level(); alert.ruleCode = rule.code(); alert.title = raw.title; alert.detail = rule.detail(); alert.createdAt = now; alert.status = "open"; alert.dedupKey = key; alerts.save(alert); }
     private String sha256(String value) { try { byte[] bytes = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)); StringBuilder result = new StringBuilder(); for (byte b : bytes) result.append(String.format("%02x", b)); return result.toString(); } catch (Exception e) { throw new IllegalStateException(e); } }
 }

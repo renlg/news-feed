@@ -7,4 +7,6 @@ public interface OpAlertRepository extends JpaRepository<OpAlert, Long> {
     List<OpAlert> findByStatusOrderByCreatedAtDesc(String status);
     List<OpAlert> findTop10ByOrderByCreatedAtDesc();
     long countByStatus(String status);
+    @org.springframework.data.jpa.repository.Query("select a from OpAlert a where a.status='open' and a.notifiedAt is null and (a.notificationAttempts is null or a.notificationAttempts < 3) order by a.createdAt asc")
+    List<OpAlert> findPendingNotifications(org.springframework.data.domain.Pageable pageable);
 }

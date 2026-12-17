@@ -57,8 +57,11 @@ public class OpinionQueryService {
     }
     public Page<OpTopic> topicPage(int page, int size) { return topics.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "lastSeenAt"))); }
     public Map<String,Object> detail(Long id) {
+        Map<String,List<Map<String,Object>>> series = new LinkedHashMap<>();
+        for (String name : List.of("hot_score", "hot_value", "rank")) series.put(name, metrics.findByTargetTypeAndTargetIdAndMetricOrderByCapturedAtAsc("topic", id, name).stream().map(m -> Map.<String,Object>of("t", m.capturedAt.toString(), "v", m.value)).toList());
         return Map.of("topic", topics.findById(id).orElseThrow(), "items", rawItems.findTopicItems(id),
                 "metrics", metrics.findTop50ByTargetTypeAndTargetIdOrderByCapturedAtDesc("topic", id),
+                "metricSeries", series,
                 "alerts", alerts.findAll().stream().filter(a -> id.equals(a.topicId)).collect(Collectors.toList()));
     }
     public List<OpAlert> alertsForStatus(String status) { return "all".equals(status) ? alerts.findAll() : alerts.findByStatusOrderByCreatedAtDesc(status); }

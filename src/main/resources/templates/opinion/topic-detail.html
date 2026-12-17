@@ -94,6 +94,35 @@ body{background:#12161d}
     </table>
   </div>
 
+  <div class="section-title">指标趋势</div>
+  <div class="card p-3" id="trend-area"><div class="row g-3"><div class="col-md-4" th:each="name : ${ {'hot_score','hot_value','rank'} }"><div class="text-secondary small" th:text="${name}">指标</div><canvas th:id="'chart-' + ${name}" height="120"></canvas></div></div></div>
+  <script th:inline="javascript">
+    const metricSeries = /*[[${metricSeries}]]*/ {};
+    const colors = {hot_score:'#4dc9f6', hot_value:'#f67019', rank:'#a66cff'};
+    function draw(name) {
+      const data = metricSeries[name] || [], c = document.getElementById('chart-' + name);
+      if (!data.length) { c.replaceWith(Object.assign(document.createElement('div'), {className:'text-secondary small', textContent:'暂无趋势数据'})); return; }
+      // 先取 CSS 尺寸，再放大缓冲区，否则 clientHeight 会跟着变导致坐标被放大两倍画到画布外
+      const cssW = c.clientWidth || 300, cssH = c.clientHeight || 120, dpr = 2;
+      c.width = cssW * dpr; c.height = cssH * dpr;
+      const x = c.getContext('2d');
+      x.scale(dpr, dpr);
+      const vals = data.map(p => Number(p.v));
+      let min = Math.min(...vals), max = Math.max(...vals);
+      if (min === max) { min -= 1; max += 1; }
+      const plotW = cssW - 8, plotH = cssH - 8;
+      x.strokeStyle = colors[name]; x.lineWidth = 2; x.beginPath();
+      data.forEach((p, i) => {
+        const px = 4 + i * plotW / Math.max(1, data.length - 1);
+        const ratio = (Number(p.v) - min) / (max - min);
+        // rank 越小越好：反转 y 轴，1 在顶部
+        const py = name === 'rank' ? 4 + ratio * plotH : cssH - 4 - ratio * plotH;
+        i ? x.lineTo(px, py) : x.moveTo(px, py);
+      });
+      x.stroke();
+    }
+    Object.keys(colors).forEach(draw);
+  </script>
   <div class="section-title">指标快照（最近 50 条）</div>
   <div class="card p-3">
     <table class="table table-hover mb-0">
