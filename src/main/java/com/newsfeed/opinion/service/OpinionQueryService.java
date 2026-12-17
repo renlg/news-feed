@@ -13,11 +13,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class OpinionQueryService {
     private final OpTopicRepository topics; private final OpAlertRepository alerts; private final OpSourceRepository sources; private final OpKeywordRepository keywords; private final OpFetchBatchRepository batches;
     private final OpHitRepository hits; private final OpMetricSnapshotRepository metrics; private final OpRawItemRepository rawItems; private final OpSyncCursorRepository cursors; private final OpAnalysisRepository analyses;
-    @Autowired
     public OpinionQueryService(OpTopicRepository topics, OpAlertRepository alerts, OpSourceRepository sources, OpKeywordRepository keywords,
             OpFetchBatchRepository batches, OpHitRepository hits, OpMetricSnapshotRepository metrics, OpRawItemRepository rawItems) {
         this(topics,alerts,sources,keywords,batches,hits,metrics,rawItems,null,null);
     }
+    @Autowired
     public OpinionQueryService(OpTopicRepository topics, OpAlertRepository alerts, OpSourceRepository sources, OpKeywordRepository keywords,
             OpFetchBatchRepository batches, OpHitRepository hits, OpMetricSnapshotRepository metrics, OpRawItemRepository rawItems, OpSyncCursorRepository cursors, OpAnalysisRepository analyses) {
         this.topics = topics; this.alerts = alerts; this.sources = sources; this.keywords = keywords; this.batches = batches;
