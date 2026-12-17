@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 public interface OpFetchBatchRepository extends JpaRepository<OpFetchBatch, Long> {
     Page<OpFetchBatch> findAllByOrderByStartedAtDesc(Pageable pageable);
     Optional<OpFetchBatch> findTopBySourceIdOrderByStartedAtDesc(Long sourceId);
+    @Query("select max(b.startedAt) from OpFetchBatch b where b.status = 'success'")
+    Optional<LocalDateTime> findLatestSuccessfulStartedAt();
     @Modifying
     @Query("delete from OpFetchBatch b where b.startedAt < :cutoff")
     int deleteOlderThan(LocalDateTime cutoff);

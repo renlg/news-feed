@@ -23,4 +23,5 @@ public class OpTopic {
     @Column(name = "peak_hot_score") public Integer peakHotScore;
     @Column(nullable = false, length = 16) public String status = "active";
     @Column(name = "created_at", nullable = false) public LocalDateTime createdAt;
+    @Transient public Double trendScore;
 }

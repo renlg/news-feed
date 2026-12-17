@@ -68,7 +68,7 @@ body{background:#12161d}
       <thead>
       <tr>
         <th>标题</th><th class="text-end">来源数</th><th class="text-end">条目数</th>
-        <th class="text-end">热度</th><th>最后出现</th>
+        <th class="text-end">热度</th><th class="text-end">新鲜度</th><th>最后出现</th>
       </tr>
       </thead>
       <tbody>
@@ -77,10 +77,11 @@ body{background:#12161d}
         <td class="text-end" th:text="${topic.sourceCount}">0</td>
         <td class="text-end" th:text="${topic.itemCount}">0</td>
         <td class="text-end" data-hotScore="true" th:title="${topic.peakHotValue == null ? '--' : '峰值 ' + topic.peakHotValue}"><span th:text="${topic.currentHotScore == null ? '--' : topic.currentHotScore}">--</span><div class="progress" style="height:6px" th:if="${topic.currentHotScore != null}"><div class="progress-bar" th:style="'width:' + ${topic.currentHotScore} + '%' "></div></div></td>
+        <td class="text-end" th:text="${topic.trendScore == null ? '--' : #numbers.formatDecimal(topic.trendScore, 1, 1)}">--</td>
         <td th:text="${topic.lastSeenAt}">时间</td>
       </tr>
       <tr th:if="${#lists.isEmpty(hotTopics)}">
-        <td colspan="5" class="text-secondary">暂无热门话题</td>
+        <td colspan="6" class="text-secondary">暂无热门话题</td>
       </tr>
       </tbody>
     </table>

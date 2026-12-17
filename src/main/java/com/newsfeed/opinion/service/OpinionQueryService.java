@@ -22,10 +22,32 @@ public class OpinionQueryService {
         LocalDateTime start = today.atStartOfDay(), end = start.plusDays(1);
         int todayNew = batches.findAll().stream().filter(b -> b.finishedAt != null && !b.finishedAt.isBefore(start) && b.finishedAt.isBefore(end))
                 .mapToInt(b -> b.newCount == null ? 0 : b.newCount).sum();
+        LocalDateTime now = batches.findLatestSuccessfulStartedAt().orElseGet(LocalDateTime::now);
+        List<OpTopic> hotTopics = trendTopics(now);
         return Map.of("todayNew", todayNew, "todayHits", hits.countByHitAtBetween(start, end),
-                "hotTopics", topics.findHotTopics("active", PageRequest.of(0, 10)),
+                "hotTopics", hotTopics,
                 "openAlerts", alerts.countByStatus("open"), "sourceCount", sources.count(),
                 "recentAlerts", alerts.findTop10ByOrderByCreatedAtDesc(), "lastBatches", batchPage(0, 20).getContent());
+    }
+    List<OpTopic> trendTopics(LocalDateTime now) {
+        return rankTrendTopics(topics.findTrendCandidates("active", now.minusDays(7)), now);
+    }
+
+    public static List<OpTopic> rankTrendTopics(List<OpTopic> candidates, LocalDateTime now) {
+        return candidates.stream().filter(t -> staleHours(t.lastSeenAt, now) <= 24.0)
+                .peek(t -> t.trendScore = trendScore(t.currentHotScore, t.lastSeenAt, now))
+                .sorted(Comparator.comparing((OpTopic t) -> t.trendScore, Comparator.reverseOrder())
+                        .thenComparing(t -> t.lastSeenAt, Comparator.reverseOrder())
+                        .thenComparing(t -> t.id, Comparator.nullsLast(Comparator.naturalOrder())))
+                .limit(10).toList();
+    }
+
+    static double trendScore(Integer baseScore, LocalDateTime lastSeenAt, LocalDateTime now) {
+        return (baseScore == null ? 0 : baseScore) * Math.pow(2, -staleHours(lastSeenAt, now) / 6.0);
+    }
+
+    private static double staleHours(LocalDateTime lastSeenAt, LocalDateTime now) {
+        return Math.max(0, Duration.between(lastSeenAt, now).toMinutes() / 60.0);
     }
     public Page<OpFetchBatch> batchPage(int page, int size) {
         int safePage = Math.max(0, page);
