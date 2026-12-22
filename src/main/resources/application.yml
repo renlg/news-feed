@@ -44,6 +44,8 @@ app:
     username: ${APP_SECURITY_USERNAME:admin}
     password: ${APP_SECURITY_PASSWORD:admin123}
     remember-me-key: ${APP_SECURITY_REMEMBER_ME_KEY:news-feed-remember-me-key-change-in-production}
+    # 固定 BCrypt 哈希(留空=按 password 明文现编码, 会导致重启后记住我失效)
+    password-hash: ${APP_SECURITY_PASSWORD_HASH:}
 
 ai:
   api:
