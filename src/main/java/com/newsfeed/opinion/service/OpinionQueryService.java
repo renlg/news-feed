@@ -58,7 +58,10 @@ public class OpinionQueryService {
     public Page<OpFetchBatch> batchPage(int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = size < 1 ? 20 : Math.min(size, 100);
-        return batches.findAllByOrderByStartedAtDesc(
+        // NOTE: 不要用 findAllByOrderByStartedAtDesc(...) + Sort 组合 —— 派生方法已带 order by，
+        // Sort 会再追加一个相同的排序键（order by started_at desc, started_at desc），
+        // H2 2.3.232 在这种重复排序键 + 大数据量分页下会抛 NPE / 断开连接（线上 500 根因）。
+        return batches.findAll(
                 PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "startedAt")));
     }
     public Page<OpTopic> topicPage(int page, int size) { return topics.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "lastSeenAt"))); }
